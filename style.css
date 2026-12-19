@@ -639,3 +639,28 @@ main {
 #virtual small {
   margin-top: 7px;
 }
+#virtual,
+#lab {
+  background: #eaf1fa;
+  padding-bottom: 8px;
+}
+#experiment {
+  width: 100%;
+}
+#virtual .knobs {
+  padding-top: 16px;
+}
+#packingView {
+  position: relative;
+}
+#stage:has(#virtual:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+}
+#stage:has(#virtual:not([hidden])) #packingView {
+  order: 1;
+}
+#stage:has(#virtual:not([hidden])) #gl,
+#stage:has(#virtual:not([hidden])) #glArea {
+  height: clamp(330px, 41vh, 480px);
+}

@@ -18,12 +18,32 @@ try {
     navigator.mediaDevices.enumerateDevices = async () => devices;
     navigator.mediaDevices.getUserMedia = async (opts) => {
       const canvas = document.createElement("canvas");
+      const img = await createImageBitmap(
+        await (await fetch("/api/sample?mode=ar")).blob(),
+      );
+      canvas.width = img.width;
+      canvas.height = img.height;
       const ctx = canvas.getContext("2d");
       const stream = canvas.captureStream(12);
       const id = opts.video.deviceId?.exact || "a";
       const t = stream.getVideoTracks()[0];
       t.getSettings = () => ({ deviceId: id });
-      setInterval(() => ctx.fillRect(0, 0, 80, 80), 90);
+      const draw = setInterval(() => {
+        if (stream.active) ctx.drawImage(img, 0, 0);
+        else clearInterval(draw);
+      }, 90);
+      localStorage.setItem(
+        "pack-cal-" + id + "-900x540",
+        JSON.stringify({
+          size: [900, 540],
+          k: [
+            [924, 0, 450],
+            [0, 712, 270],
+            [0, 0, 1],
+          ],
+          d: [0, 0, 0, 0, 0],
+        }),
+      );
       return stream;
     };
   });
@@ -38,6 +58,15 @@ try {
   await p.click("#toggle");
   await p.waitForSelector("#aux");
   assert.ok(await p.isVisible("#gl"));
+  await p.selectOption("#task", "ar");
+  await p.click("#scan");
+  await p.waitForFunction(
+    () =>
+      document.querySelector("#status").textContent.includes("3D 目標") &&
+      document.querySelector("#aux span").textContent.includes("3D"),
+  );
+  assert.match(await p.innerText("#status"), /未量得高度/);
+  await p.click("#scan");
   await p.evaluate(() =>
     document
       .querySelector("#sideVideo")

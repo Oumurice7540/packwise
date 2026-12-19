@@ -1,4 +1,4 @@
-import { drawTarget } from "./registration";
+import { drawTarget } from "./registration.js";
 const $ = (id) => document.getElementById(id);
 
 export function project(matrix, x, y) {

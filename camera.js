@@ -63,6 +63,9 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
       ar: "箱口外側由左上順時針放 1～4 號，黑框內角對齊箱口。藍框為箱口，綠框為目標，橘框為輪廓。按下方箭頭換步。完成校正後疊加立體目標。量高請將 5 cm 的 0 號標記平放於商品頂面中心。",
     }[task.value];
     $("depthTools").hidden = task.value !== "depth";
+    const visible = task.value === "depth" && !$("video").hidden;
+    if (visible) cloud ??= cloudView();
+    $("virtual").hidden = $("lab").hidden = !visible || !cloud?.supported;
     $("toolsPanel").hidden = !["top", "side"].includes(task.value);
     $("print").hidden =
       !ready || ["detect", "barcode", "depth"].includes(task.value);
@@ -353,13 +356,43 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
       showGeometry();
     }
   }
+  // Browsers can suspend off-screen video rendering while its camera track
+  // remains active. Never send the same cached image as new measurements.
+  let lastTime = -1;
+  async function currentFrame() {
+    if (video.currentTime !== lastTime) {
+      lastTime = video.currentTime;
+      return capture(video, video.videoWidth, video.videoHeight);
+    }
+    if (typeof ImageCapture !== "undefined") {
+      try {
+        const image = await new ImageCapture(
+          video.srcObject.getVideoTracks()[0],
+        ).grabFrame();
+        try {
+          return capture(image, image.width, image.height);
+        } finally {
+          image.close();
+        }
+      } catch {
+        /* no new sample */
+      }
+    }
+    return null;
+  }
   async function loop(signal) {
     if (signal.aborted) return;
     const start = performance.now();
     try {
-      if (video.readyState >= 2)
+      const source = video.readyState >= 2 ? await currentFrame() : null;
+      if (signal.aborted) return;
+      if (!source && last) {
+        observe(null);
+        message("等待鏡頭更新，請讓預覽回到畫面中。");
+      }
+      if (source)
         await Promise.all([
-          infer(capture(video, video.videoWidth, video.videoHeight), signal),
+          infer(source, signal),
           secondary(signal).catch(() => {
             if (!signal.aborted) {
               auxFrame = null;

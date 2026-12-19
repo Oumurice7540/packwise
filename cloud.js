@@ -1,3 +1,5 @@
+import { splats } from "./splats";
+import { separate, synthetic } from "./dynamic";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { backProject } from "./reconstruction";
@@ -41,6 +43,7 @@ export function cloudView() {
       parallel.right = 0.65 * ratio;
       parallel.left = -0.65 * ratio;
       camera.updateProjectionMatrix();
+      cloud?.sortView?.(camera, renderer);
       renderer.render(scene, camera);
     });
   }
@@ -75,7 +78,19 @@ export function cloudView() {
       cloud = null;
     }
   }
+  let current, background, calibrated, timer, syntheticBackground;
+  function stop() {
+    clearInterval(timer);
+    timer = null;
+    syntheticBackground = null;
+    $("sequence").textContent = "合成動態實驗";
+    $("freezeBG").disabled = false;
+  }
   function clear() {
+    stop();
+    current = null;
+    background = null;
+    $("experiment").textContent = "";
     release();
     rgb.width = 1;
     $("cloudInfo").textContent = "等待深度資料";
@@ -87,7 +102,7 @@ export function cloudView() {
     rgb.height = height;
     ctx.drawImage(source, 0, 0, width, height);
     const near = Uint8Array.from(atob(depth.near), (c) => c.charCodeAt(0));
-    const data = backProject(
+    current = backProject(
       width,
       height,
       near,
@@ -95,30 +110,92 @@ export function cloudView() {
       source.width / source.height,
       cal,
     );
+    calibrated = !!cal;
+    if (
+      background &&
+      (background.width !== width || background.height !== height)
+    )
+      background = null;
+    if (!timer) render(current, background);
+  }
+  function render(frame, base) {
     release();
-    const geometry = new T.BufferGeometry();
-    geometry.setAttribute("position", new T.BufferAttribute(data.positions, 3));
-    geometry.setAttribute("color", new T.BufferAttribute(data.colors, 3, true));
-    const material = new T.PointsMaterial({
-      size: 2.3,
-      sizeAttenuation: false,
-      vertexColors: true,
-    });
-    // Inputs are sRGB from the video canvas; skip a second gamma encoding.
-    material.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <colorspace_fragment>",
-        "",
+    const data = base ? separate(base, frame, $("layerType").value) : frame;
+    if ($("medium").value === "gaussian") {
+      cloud = splats(data);
+    } else {
+      const geometry = new T.BufferGeometry();
+      geometry.setAttribute(
+        "position",
+        new T.BufferAttribute(data.positions, 3),
       );
-    };
-    cloud = new T.Points(geometry, material);
+      geometry.setAttribute(
+        "color",
+        new T.BufferAttribute(data.colors, 3, true),
+      );
+      const material = new T.PointsMaterial({
+        size: 2.3,
+        sizeAttenuation: false,
+        vertexColors: true,
+      });
+      // Inputs are sRGB from the video canvas; skip a second gamma encoding.
+      material.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <colorspace_fragment>",
+          "",
+        );
+      };
+      cloud = new T.Points(geometry, material);
+    }
     scene.add(cloud);
     $("cloudInfo").textContent =
-      width * height +
-      " 點 · " +
-      (cal ? "使用已校正內參" : "估計視角") +
+      data.positions.length / 3 +
+      ($("medium").value === "gaussian" ? " 高斯" : " 點") +
+      " · " +
+      (timer ? "合成 RGB-D" : calibrated ? "已校正視角" : "估計視角") +
       " · 相對尺度";
+    $("experiment").textContent = base
+      ? data.unstable
+        ? "場景變化過大，請重拍空景。"
+        : "變動區 " + data.moving + " 點 · 保留初始空景"
+      : "固定主鏡頭，先擷取空景，再放入商品。";
     refresh();
   }
-  return { show, clear };
+  function redraw() {
+    if (!timer && current) render(current, background);
+  }
+  $("medium").onchange = $("layerType").onchange = redraw;
+  $("freezeBG").onclick = () => {
+    if (current) {
+      background = current;
+      redraw();
+    } else $("experiment").textContent = "請先啟動深度辨識。";
+  };
+  $("resetBG").onclick = () => {
+    stop();
+    background = null;
+    if (current) redraw();
+    else clear();
+  };
+  $("sequence").onclick = () => {
+    if (timer) {
+      stop();
+      if (current) redraw();
+      else clear();
+      return;
+    }
+    $("medium").value = "gaussian";
+    $("layerType").value = "both";
+    $("sequence").textContent = "停止合成實驗";
+    $("freezeBG").disabled = true;
+    syntheticBackground = synthetic();
+    let t = 0;
+    const tick = () => {
+      render(synthetic(t), syntheticBackground);
+      t += 0.13;
+    };
+    timer = setInterval(tick, 150);
+    tick();
+  };
+  return { show, clear, supported: true };
 }

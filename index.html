@@ -48,34 +48,68 @@
         </div>
         <div id="desk">
           <div id="stage">
-            <div id="glArea">
-              <canvas id="gl"></canvas>
-              <div id="empty" hidden>尚無可顯示的配置</div>
-              <div class="legends">
-                <span>俯視 XY</span><span>正視 XZ</span><span>右側 YZ</span>
+            <div id="packingView">
+              <div id="glArea">
+                <canvas id="gl"></canvas>
+                <div id="empty" hidden>尚無可顯示的配置</div>
+                <div class="legends">
+                  <span>俯視 XY</span><span>正視 XZ</span><span>右側 YZ</span>
+                </div>
               </div>
+              <svg id="scene" viewBox="-320 -210 640 420"></svg>
+              <div class="tools">
+                <button id="top">俯視</button
+                ><button id="home" title="重設視角">
+                  <i data-lucide="scan"></i>
+                </button>
+              </div>
+              <div id="layers" class="knobs">
+                <label><input type="checkbox" id="shell" checked />透明箱</label
+                ><label
+                  >底高篩選<input
+                    type="range"
+                    id="layer"
+                    min="1"
+                    max="24"
+                    value="24" /><output id="cut"></output></label
+                ><label
+                  >分層<input
+                    id="spread"
+                    type="range"
+                    min="0"
+                    max="14"
+                    value="0"
+                /></label>
+              </div>
+              <div class="hint">拖曳旋轉　·　滾輪縮放　·　數字代表放置順序</div>
             </div>
-            <svg id="scene" viewBox="-320 -210 640 420"></svg>
-            <div class="tools">
-              <button id="top">俯視</button
-              ><button id="home" title="重設視角">
-                <i data-lucide="scan"></i>
-              </button>
+            <div id="virtual" hidden>
+              <div class="knobs">
+                <strong>虛擬機位</strong
+                ><select id="medium" aria-label="重建顯示">
+                  <option value="points">彩色點雲</option>
+                  <option value="gaussian">3D 高斯實驗</option></select
+                ><select id="projection" aria-label="點雲投影">
+                  <option value="perspective">透視</option>
+                  <option value="parallel">正交平行</option></select
+                ><button id="cloudHome">重設視角</button>
+              </div>
+              <canvas id="cloud"></canvas>
+              <small id="cloudInfo">等待深度資料</small
+              ><small
+                >拖曳旋轉、滾輪縮放 · 深藍色空隙為未觀測或未覆蓋區域</small
+              >
             </div>
-            <div id="layers" class="knobs">
-              <label><input type="checkbox" id="shell" checked />透明箱</label
-              ><label
-                >底高篩選<input
-                  type="range"
-                  id="layer"
-                  min="1"
-                  max="24"
-                  value="24" /><output id="cut"></output></label
-              ><label
-                >分層<input id="spread" type="range" min="0" max="14" value="0"
-              /></label>
+            <div class="knobs" id="lab" hidden>
+              <button id="freezeBG">擷取空景</button>
+              <button id="resetBG">清空背景</button
+              ><select id="layerType" aria-label="重建圖層">
+                <option value="both">背景＋變動區</option>
+                <option value="static">僅背景</option>
+              </select>
+              <button id="sequence">合成動態實驗</button
+              ><small id="experiment"></small>
             </div>
-            <div class="hint">拖曳旋轉　·　滾輪縮放　·　數字代表放置順序</div>
           </div>
           <div id="video" hidden>
             <div class="knobs devices">
@@ -163,20 +197,6 @@
                 /></label>
               </div>
               <small id="timing"></small>
-              <div id="virtual">
-                <div class="knobs">
-                  <strong>虛擬機位</strong
-                  ><select id="projection" aria-label="點雲投影">
-                    <option value="perspective">透視</option>
-                    <option value="parallel">正交平行</option></select
-                  ><button id="cloudHome">重設視角</button>
-                </div>
-                <canvas id="cloud"></canvas>
-                <small id="cloudInfo">等待深度資料</small
-                ><small
-                  >拖曳旋轉、滾輪縮放 · 深藍色空隙為未觀測或未覆蓋區域</small
-                >
-              </div>
             </div>
             <div id="matches"></div>
             <div id="toolsPanel" hidden>
