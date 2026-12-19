@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Packwise 智慧裝箱助手</title>
+  </head>
+  <body>
+    <header>
+      <strong><i data-lucide="package-open"></i>Packwise</strong
+      ><span>智慧裝箱助手</span
+      ><button id="reset"><i data-lucide="rotate-ccw"></i>載入範例</button>
+    </header>
+    <main>
+      <section class="left">
+        <h2>
+          商品清單 <small id="count"></small
+          ><button id="add" class="primary">
+            <i data-lucide="plus"></i>新增商品
+          </button>
+        </h2>
+        <div id="list"></div>
+        <h3><i data-lucide="box"></i>紙箱內徑</h3>
+        <select id="box">
+          <option value="-1">自動推薦最小可用紙箱</option>
+        </select>
+        <div class="tips">
+          <h3><i data-lucide="shield-check"></i>包裝提醒</h3>
+          <div id="tips"></div>
+        </div>
+      </section>
+      <section class="right">
+        <div class="tabs">
+          <button id="model" class="active">
+            <i data-lucide="box"></i>3D 裝箱</button
+          ><button id="cam"><i data-lucide="video"></i>即時攝影機</button>
+        </div>
+        <div id="stage">
+          <svg id="scene" viewBox="-320 -210 640 420"></svg>
+          <div class="tools">
+            <button id="top">俯視</button
+            ><button id="home" title="重設視角">
+              <i data-lucide="scan"></i>
+            </button>
+          </div>
+          <div class="hint">拖曳旋轉　·　滾輪縮放　·　數字代表放置順序</div>
+        </div>
+        <div id="video" hidden>
+          <video autoplay muted playsinline></video>
+          <p id="status"></p>
+          <button id="toggle">開啟攝影機</button>
+        </div>
+        <div id="stats"></div>
+        <div id="guide"></div>
+      </section>
+    </main>
+    <dialog>
+      <form>
+        <h2 id="title"></h2>
+        <label>商品名稱<input required maxlength="30" name="product" /></label>
+        <div class="grid" id="numbers"></div>
+        <label
+          >擺放方向<select name="rotation">
+            <option value="6">可自由旋轉</option>
+            <option value="2">保持直立</option>
+            <option value="1">固定方向</option>
+          </select></label
+        >
+        <p>
+          <label
+            ><input type="checkbox" name="fragile" /> 易碎商品（建議每面加 2 cm
+            氣泡紙）</label
+          >
+        </p>
+        <p>
+          <label
+            ><input type="checkbox" name="stack" /> 允許上方放置其他商品</label
+          >
+        </p>
+        <div class="actions">
+          <button type="button" id="delete">刪除</button
+          ><button type="button" id="cancel">取消</button
+          ><button class="primary">儲存</button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

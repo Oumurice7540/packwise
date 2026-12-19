@@ -1,0 +1,296 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f3f6fa;
+  color: #182d49;
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+}
+header,
+header strong,
+h2,
+h3,
+button,
+.tabs,
+.actions,
+#guide,
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+header {
+  padding: 0 5%;
+  height: 75px;
+  background: white;
+  border-bottom: 1px solid #dde5ef;
+  color: #667891;
+}
+header strong {
+  font-size: 23px;
+  color: #172d4b;
+  margin-right: 8px;
+}
+header strong svg {
+  background: #235ce6;
+  color: white;
+  width: 39px;
+  height: 39px;
+  padding: 7px;
+  border-radius: 12px;
+}
+button,
+select,
+input {
+  border: 1px solid #dce3ec;
+  background: white;
+  color: inherit;
+  border-radius: 9px;
+  font: inherit;
+  padding: 9px 12px;
+}
+button {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 550;
+  justify-content: center;
+}
+button:hover {
+  background: #edf4ff;
+}
+button:disabled {
+  opacity: 0.4;
+}
+button svg,
+h3 svg {
+  width: 18px;
+  height: 18px;
+}
+.primary {
+  background: #265ee8;
+  color: white;
+  border-color: transparent;
+}
+.primary:hover {
+  background: #1549c9;
+}
+header button,
+h2 button,
+#cancel,
+#guide div {
+  margin-left: auto;
+}
+main {
+  max-width: 1440px;
+  margin: 28px auto;
+  padding: 0 4%;
+  display: grid;
+  grid-template-columns: minmax(325px, 31%) 1fr;
+  gap: 22px;
+}
+section,
+dialog {
+  background: white;
+  border: 1px solid #dfe6f0;
+  border-radius: 18px;
+  box-shadow: 0 4px 14px #16375906;
+  overflow: hidden;
+}
+.left,
+dialog {
+  padding: 22px;
+}
+h2 {
+  font-size: 20px;
+  margin: 0 0 13px;
+}
+small,
+#stats,
+.hint {
+  color: #6d8099;
+  font-size: 13px;
+  font-weight: 400;
+  display: block;
+}
+.row {
+  width: 100%;
+  padding: 16px 0;
+  border: 0;
+  border-bottom: 1px solid #edf0f6;
+  border-radius: 0;
+  text-align: left;
+  gap: 12px;
+}
+.row div {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: color-mix(in srgb, currentColor 13%, white);
+}
+.tile svg {
+  width: 25px;
+  height: 25px;
+}
+.row > svg {
+  width: 15px;
+  color: #8391a5;
+  flex: none;
+}
+em {
+  color: #ae5620;
+  background: #fff2dc;
+  font: 12px system-ui;
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+h3 {
+  font-size: 15px;
+  margin: 19px 0 9px;
+}
+select,
+input:not([type="checkbox"]) {
+  width: 100%;
+  display: block;
+  margin-top: 5px;
+}
+.tips {
+  margin-top: 20px;
+  background: #eef5ff;
+  color: #365886;
+  border-radius: 12px;
+  padding: 14px;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.tips h3 {
+  margin: 0 0 4px;
+  color: #2458bc;
+}
+.tabs {
+  padding: 13px 20px;
+}
+.tabs button {
+  border: none;
+  color: #72839a;
+}
+.tabs .active {
+  background: #eaf1ff;
+  color: #215be3;
+}
+#stage,
+#video {
+  position: relative;
+  text-align: center;
+  background:
+    radial-gradient(#d7e0ed 1px, transparent 1px) 0 0/18px 18px,
+    #f7faff;
+}
+#scene,
+video {
+  width: 100%;
+  height: clamp(350px, 50vh, 610px);
+  touch-action: none;
+  cursor: grab;
+}
+video {
+  background: #172938;
+}
+#toggle {
+  margin: auto;
+}
+.tools {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+.hint,
+#video {
+  padding-bottom: 15px;
+}
+#stats {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 21px;
+  flex-wrap: wrap;
+}
+b {
+  display: block;
+  font-size: 17px;
+  color: #192e4b;
+  margin-top: 4px;
+}
+#guide {
+  margin: 0 18px 18px;
+  padding: 16px;
+  background: #eef4ff;
+  border-radius: 12px;
+  flex-wrap: wrap;
+}
+#guide:empty {
+  display: none;
+}
+#guide div {
+  margin: 0 auto 0 0;
+  overflow-wrap: anywhere;
+}
+#guide strong {
+  font-size: 18px;
+}
+#guide small:first-child {
+  color: #2357dc;
+  font-weight: 600;
+}
+dialog {
+  width: min(440px, 96%);
+  overflow: auto;
+}
+dialog::backdrop {
+  background: #07193466;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 16px 0;
+}
+#delete {
+  color: #ca4444;
+}
+[hidden] {
+  display: none !important;
+}
+@media (max-width: 950px) {
+  main {
+    grid-template-columns: 100%;
+  }
+  .right {
+    grid-row: 1;
+  }
+  header span {
+    display: none;
+  }
+  #stats div {
+    width: 45%;
+  }
+  #guide div {
+    width: 100%;
+  }
+  #scene {
+    height: 320px;
+  }
+  .left {
+    padding: 16px;
+  }
+}

@@ -1,0 +1,298 @@
+import "./style.css";
+import {
+  createIcons,
+  PackageOpen,
+  RotateCcw,
+  Plus,
+  Box,
+  ShieldCheck,
+  Video,
+  Scan,
+  Pencil,
+  ChevronLeft,
+  ChevronRight,
+  Play,
+  Pause,
+} from "lucide";
+import { plan, volume, boxes } from "./packing";
+import { draw, colors } from "./view";
+const icons = () =>
+  createIcons({
+    icons: {
+      PackageOpen,
+      RotateCcw,
+      Plus,
+      Box,
+      ShieldCheck,
+      Video,
+      Scan,
+      Pencil,
+      ChevronLeft,
+      ChevronRight,
+      Play,
+      Pause,
+    },
+  });
+const $ = (id) => document.getElementById(id);
+const samples = [
+  ["精裝書籍", [25, 18, 4], 800, 0, false, true, 1],
+  ["玻璃香水", [10, 6, 15], 500, 2, true, false, 2],
+  ["無線耳機", [15, 10, 8], 250, 1, false, true, 6],
+  ["純棉上衣", [25, 20, 5], 300, 0, false, true, 1],
+  ["陶瓷馬克杯", [12, 10, 12], 400, 2, true, false, 2],
+].map(([name, size, weight, pad, fragile, stack, rotation]) => ({
+  name,
+  size,
+  weight,
+  pad,
+  fragile,
+  stack,
+  rotation,
+  qty: 1,
+}));
+let rows =
+    JSON.parse(localStorage.getItem("pack-v1") || "null") || samples.slice(),
+  result,
+  step = 0,
+  timer,
+  edit;
+let angle = 0.59,
+  tilt = 0.64,
+  zoom = 1;
+const fmt = (v) => v.join(" × ");
+const escapeName = (n) => n.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+const sizes = ["S", "M", "L", "XL"];
+boxes.forEach((b, i) =>
+  $("box").add(new Option(sizes[i] + "　" + fmt(b) + " cm", i)),
+);
+const scene = $("scene");
+const render = () => draw(scene, result, step, angle, tilt, zoom);
+function stop() {
+  clearInterval(timer);
+  timer = null;
+}
+function update() {
+  stop();
+  step = 0;
+  localStorage.setItem("pack-v1", JSON.stringify(rows));
+  result = plan(rows, +$("box").value);
+  $("count").textContent = rows.reduce((n, r) => n + r.qty, 0) + " 件";
+  $("list").innerHTML =
+    rows
+      .map(
+        (r, i) =>
+          `<button class="row"><span class="tile" style="color:${colors[i % 6]}"><i data-lucide="box"></i></span><div>${escapeName(r.name)} ${r.fragile ? "<em>易碎</em>" : ""}<small>${fmt(r.size)} cm · ${r.weight} g</small></div>×${r.qty}<i data-lucide="pencil"></i></button>`,
+      )
+      .join("") || "請新增商品";
+  Array.from($("list").children).forEach((b, i) => (b.onclick = () => open(i)));
+  $("tips").textContent =
+    rows
+      .filter((r) => r.pad || r.fragile)
+      .map(
+        (r) =>
+          r.name +
+          (r.pad
+            ? " 每面預留 " + r.pad + " cm 緩衝。"
+            : " 尚未預留緩衝，請確認防護。"),
+      )
+      .join(" ") + " 封箱前請確認空隙與承重。";
+  $("stats").innerHTML = result
+    ? [
+        ["建議紙箱", sizes[result.index] + " · " + fmt(result.box) + " cm"],
+        [
+          "空間利用率（含包材）",
+          ((100 * result.used) / volume(result.box)).toFixed(1) + "%",
+        ],
+        [
+          "剩餘空間",
+          ((volume(result.box) - result.used) / 1000).toFixed(2) + " L",
+        ],
+        [
+          "商品總重",
+          rows.reduce((n, r) => n + r.qty * r.weight, 0) / 1000 + " kg",
+        ],
+      ]
+        .map(([k, v]) => "<div>" + k + "<b>" + v + "</b></div>")
+        .join("")
+    : rows.length
+      ? "找不到可行擺法，請改用更大的紙箱或分批裝箱。"
+      : "尚無商品";
+  guide();
+}
+function guide() {
+  render();
+  const g = $("guide");
+  if (!result) {
+    g.innerHTML = "";
+    icons();
+    return;
+  }
+  const a = result.placed[step - 1],
+    total = result.placed.length;
+  g.innerHTML = `<div><small>${step ? "步驟 " + step + " / " + total : "裝箱引導"}</small><strong>${step ? escapeName(a.name) : "完整配置 · 共 " + total + " 件"}</strong><small>${step ? "起點 (" + a.p.join(", ") + ") cm　含包材 " + fmt(a.s) + " cm" + (a.pad ? "　每面緩衝 " + a.pad + " cm" : "") : "點選播放，依序查看每件商品的位置"}</small></div>
+ <button id="prev" aria-label="上一步" ${step ? "" : "disabled"}><i data-lucide="chevron-left"></i></button><button class="primary" id="play"><i data-lucide="${timer ? "pause" : "play"}"></i>${timer ? "暫停" : "播放"}</button><button id="next" aria-label="下一步"><i data-lucide="chevron-right"></i></button>`;
+  $("prev").onclick = () => {
+    stop();
+    step--;
+    guide();
+  };
+  $("next").onclick = () => {
+    stop();
+    step = (step + 1) % (total + 1);
+    guide();
+  };
+  $("play").onclick = () => {
+    if (timer) stop();
+    else {
+      const advance = () => {
+        step = (step % total) + 1;
+        if (step === total) stop();
+        guide();
+      };
+      timer = setInterval(advance, 2400);
+      advance();
+    }
+    guide();
+  };
+  icons();
+}
+$("box").onchange = update;
+$("reset").onclick = () => {
+  if (confirm("用範例取代目前清單？")) {
+    rows = samples.slice();
+    $("box").value = -1;
+    update();
+  }
+};
+const modal = document.querySelector("dialog"),
+  form = document.querySelector("form"),
+  f = form.elements;
+$("numbers").innerHTML = [
+  "長 cm",
+  "寬 cm",
+  "高 cm",
+  "重量 g",
+  "數量",
+  "單面緩衝 cm",
+]
+  .map(
+    (v, i) =>
+      `<label>${v}<input type="number" required min="${i === 5 ? 0 : 1}" max="${[200, 200, 200, 99999, 20, 20][i]}" name="n${i}"></label>`,
+  )
+  .join("");
+function open(i) {
+  edit = i;
+  const r = rows[i] || {
+    name: "",
+    size: [10, 10, 10],
+    weight: 100,
+    qty: 1,
+    pad: 0,
+    rotation: 6,
+    stack: true,
+  };
+  $("title").textContent = i < 0 ? "新增商品" : "編輯商品";
+  $("delete").hidden = i < 0;
+  f.product.value = r.name;
+  [...r.size, r.weight, r.qty, r.pad].forEach((v, j) => (f["n" + j].value = v));
+  f.rotation.value = r.rotation;
+  f.fragile.checked = !!r.fragile;
+  f.stack.checked = r.stack;
+  f.stack.disabled = !!r.fragile;
+  modal.showModal();
+}
+f.fragile.onchange = () => {
+  f.stack.disabled = f.fragile.checked;
+  if (f.fragile.checked) {
+    f.stack.checked = false;
+    if (!+f.n5.value) f.n5.value = 2;
+  }
+};
+$("add").onclick = () => open(-1);
+$("cancel").onclick = () => modal.close();
+$("delete").onclick = () => {
+  rows.splice(edit, 1);
+  modal.close();
+  update();
+};
+form.onsubmit = (e) => {
+  e.preventDefault();
+  const [x, y, z, weight, qty, pad] = Array.from(
+    { length: 6 },
+    (_, i) => +f["n" + i].value,
+  );
+  if (!f.product.value.trim()) return alert("請輸入商品名稱");
+  if (rows.reduce((v, r, i) => v + (i === edit ? 0 : r.qty), qty) > 20)
+    return alert("單次最多計算 20 件");
+  rows[edit < 0 ? rows.length : edit] = {
+    name: f.product.value.trim(),
+    size: [x, y, z],
+    weight,
+    qty,
+    pad,
+    rotation: +f.rotation.value,
+    stack: f.stack.checked,
+    fragile: f.fragile.checked,
+  };
+  modal.close();
+  update();
+};
+scene.onpointerdown = (e) => scene.setPointerCapture(e.pointerId);
+scene.onpointermove = (e) => {
+  if (scene.hasPointerCapture(e.pointerId)) {
+    angle += e.movementX * 0.01;
+    tilt = Math.min(1.57, Math.max(0.1, tilt + e.movementY * 0.01));
+    render();
+  }
+};
+scene.onwheel = (e) => {
+  e.preventDefault();
+  zoom = Math.min(3, Math.max(0.5, zoom - e.deltaY * 0.001));
+  render();
+};
+$("top").onclick = () => {
+  angle = 0;
+  tilt = Math.PI / 2;
+  zoom = 1;
+  render();
+};
+$("home").onclick = () => {
+  angle = 0.59;
+  tilt = 0.64;
+  zoom = 1;
+  render();
+};
+const video = document.querySelector("video");
+let request = 0;
+function closeCamera() {
+  request++;
+  video.srcObject?.getTracks().forEach((t) => t.stop());
+  video.srcObject = null;
+  $("toggle").textContent = "開啟攝影機";
+  $("status").textContent = "僅供本機預覽，請手動輸入商品資訊。";
+}
+$("toggle").onclick = async () => {
+  if (video.srcObject) return closeCamera();
+  const id = ++request;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    if (id !== request) return stream.getTracks().forEach((t) => t.stop());
+    video.srcObject = stream;
+    $("toggle").textContent = "關閉攝影機";
+  } catch {
+    if (id === request)
+      $("status").textContent =
+        "無法取得影像，請確認 HTTPS 或 localhost、攝影機與權限。";
+  }
+};
+function tab(cam) {
+  closeCamera();
+  $("stage").hidden = cam;
+  $("video").hidden = !cam;
+  $("cam").classList.toggle("active", cam);
+  $("model").classList.toggle("active", !cam);
+}
+$("cam").onclick = () => tab(true);
+$("model").onclick = () => tab(false);
+window.addEventListener("pagehide", closeCamera);
+update();
