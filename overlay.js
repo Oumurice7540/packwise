@@ -1,3 +1,4 @@
+import { drawTarget } from "./registration";
 const $ = (id) => document.getElementById(id);
 
 export function project(matrix, x, y) {
@@ -70,11 +71,16 @@ export function overlay(canvas, data, plan, step) {
   data.objects.forEach((r) => rect(r, "#ff9920"));
   const index = step || 1;
   const item = plan.placed[index - 1];
-  rect(
-    [item.p[0] / w, item.p[1] / h, item.s[0] / w, item.s[1] / h],
-    "#00e5ad",
-    true,
-  );
+  const pose = data.pose?.box.every((n, i) => plan.box[i] === n)
+    ? data.pose
+    : null;
+  const measured = pose && drawTarget(ctx, pose, item, shape);
+  if (!pose)
+    rect(
+      [item.p[0] / w, item.p[1] / h, item.s[0] / w, item.s[1] / h],
+      "#00e5ad",
+      true,
+    );
   return (
     "第 " +
     index +
@@ -83,7 +89,10 @@ export function overlay(canvas, data, plan, step) {
     " · 底高 " +
     item.p[2] +
     " cm ｜ " +
-    compare(data.objects, plan.box, item)
+    (measured ||
+      (pose ? "3D 目標" : "平面目標") +
+        " · 未量得高度 ｜ " +
+        compare(data.objects, plan.box, item))
   );
 }
 

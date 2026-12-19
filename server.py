@@ -1,4 +1,5 @@
 """Run Packwise and the vision API on one loopback-only origin."""
+import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -109,13 +110,16 @@ async def detect(request: Request, mode: Mode="detect"):
             codes=await run_in_threadpool(lambda: zxingcpp.read_barcodes(read_image(data)))
             return {"codes":list(dict.fromkeys(c.text.strip() for c in codes if 0<len(c.text.strip())<=64))}
         if mode != "detect":
-            result = await run_in_threadpool(lambda: analyze(read_image(data),mode))
+            params=json.loads(request.headers.get("x-registration","null"))
+            result = await run_in_threadpool(lambda: analyze(read_image(data),mode,params))
             if mode == "ar" and "transform" in result:
+                if request.headers.get("x-aux"):
+                    return result
                 hits = await run_in_threadpool(request.app.state.detector.detect, data)
                 result["visible"] = in_box(hits,result["transform"])
             return result
         detections = await run_in_threadpool(request.app.state.detector.detect, data)
-    except ValueError as error:
+    except (TypeError, KeyError, AttributeError, cv2.error, ValueError) as error:
         raise HTTPException(400, str(error)) from error
     return {"detections": detections}
 

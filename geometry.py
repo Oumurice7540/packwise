@@ -38,7 +38,7 @@ def outlines(gray, tags):
             yield contour
 
 
-def analyze(image, mode):
+def analyze(image, mode, registration=None):
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     tags = markers(gray)
     if mode == 'ar':
@@ -57,7 +57,11 @@ def analyze(image, mode):
             x,y,w,h = cv2.boundingRect(contour)
             if w*h<500*500*.92:
                 objects.append([(x+10)/500,(y+10)/500,w/500,h/500])
-        return dict(transform=np.linalg.inv(matrix).tolist(), objects=objects)
+        result=dict(transform=np.linalg.inv(matrix).tolist(), objects=objects)
+        if registration:
+            from calibration import register
+            result["pose"]=register(rim,tags.get(0),registration["box"],registration["camera"],gray.shape[::-1])
+        return result
 
     if 0 not in tags:
         return dict(error="找不到 0 號標記，請讓完整黑框與白邊入鏡。")

@@ -76,11 +76,21 @@ export function station(getRows, getPlan, refresh) {
   function warn(msg) {
     $("audit").textContent = msg;
   }
-  function observe(objects, step) {
+  function observe(objects, step, pose) {
     observation =
       (!step || step === locks.length + 1) && getPlan()
         ? locate(objects, getPlan().box, current())
         : null;
+    if (
+      current() &&
+      (!step || step === locks.length + 1) &&
+      pose?.observed &&
+      pose.box.every((n, i) => n === getPlan().box[i])
+    ) {
+      observation = pose.observed.map((v, i) =>
+        Math.round(v - current().s[i] / (i === 2 ? 1 : 2)),
+      );
+    }
     $("observed").disabled = !observation;
   }
   function render() {
@@ -146,8 +156,13 @@ export function station(getRows, getPlan, refresh) {
     if (!observation) return;
     $("px").value = observation[0];
     $("py").value = observation[1];
+    if (observation.length === 3) $("pz").value = observation[2];
     $("pose").value = current().s.join(",");
-    warn("已帶入輪廓中心推算的 X、Y。底高與方向請人工核實。");
+    warn(
+      observation.length === 3
+        ? "已帶入頂面標記估計座標，請複核底高與方向。"
+        : "已帶入輪廓中心推算的 X、Y。底高與方向請人工核實。",
+    );
   };
   $("lock").onclick = () => {
     const result = getPlan(),

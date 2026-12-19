@@ -49,7 +49,7 @@ function paint(canvas, source, hits, live) {
 
 export function initCamera(onChoose, getGuide, observe, onCode) {
   let track = tracker();
-  let cloud;
+  let cloud, auxFrame;
   const task = $("task");
   const record = initTools(() => onChoose(null, null));
   function updateMode() {
@@ -60,7 +60,7 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
       barcode: "對準單一條碼。待放商品有 SKU 時用於核對，其他情況可帶入商品。",
       top: "0 號黑框邊長須為 5 cm。與頂面同高、平行，鏡頭垂直。素色背景只放一件，長邊橫放。",
       side: "沿用 0 號標記，轉向商品正側面，長度仍水平、高度垂直。標記與量測面共平面。",
-      ar: "箱口外側由左上順時針放 1～4 號，黑框內角對齊箱口。藍框為箱口，綠框為目標，橘框為輪廓。按下方箭頭換步。僅供俯視估計。",
+      ar: "箱口外側由左上順時針放 1～4 號，黑框內角對齊箱口。藍框為箱口，綠框為目標，橘框為輪廓。按下方箭頭換步。完成校正後疊加立體目標。量高請將 5 cm 的 0 號標記平放於商品頂面中心。",
     }[task.value];
     $("depthTools").hidden = task.value !== "depth";
     $("toolsPanel").hidden = !["top", "side"].includes(task.value);
@@ -76,10 +76,14 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
     message("請開始辨識、選擇照片或試用範例圖。");
   };
   function showGeometry() {
-    observe(last?.geometry?.objects);
+    observe(last?.geometry?.objects, last?.geometry?.pose);
     if (!last?.geometry) return;
     paint(frame, last.source, last.hits || [], live);
-    message(overlay(frame, last.geometry, ...getGuide()));
+    message(
+      (last.simulated ? "模擬校正 · " : "") +
+        overlay(frame, last.geometry, ...getGuide()),
+    );
+    if (auxFrame) renderAux();
   }
   document.addEventListener("guidechange", showGeometry);
   $("saveMeasure").onclick = () => {
@@ -104,6 +108,8 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
   }
   function controls() {
     if (!last) {
+      auxFrame = null;
+      $("sideFrame").width = 1;
       cloud?.clear();
       $("timing").textContent = "";
       observe(null);
@@ -245,7 +251,51 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
       };
     }
   }
-  async function infer(source, signal) {
+  const aux = $("sideVideo");
+  function renderAux() {
+    const { source, data } = auxFrame;
+    paint($("sideFrame"), source, [], false);
+    overlay($("sideFrame"), data, ...getGuide());
+    $("aux").querySelector("span").textContent =
+      data.error || (data.pose ? "輔助視角 · 3D" : "輔助視角 · 平面");
+  }
+  function headers(v, simulated = false) {
+    const box = getGuide()[0]?.box;
+    // Fixture is an orthogonal fronto-parallel 40 x 30 cm rim resampled to 616 x 356 pixels.
+    const camera = simulated
+      ? {
+          size: [900, 540],
+          k: [
+            [924, 0, 450],
+            [0, 712, 270],
+            [0, 0, 1],
+          ],
+          d: [0, 0, 0, 0, 0],
+        }
+      : live && profile(v);
+    return box && camera
+      ? { "X-Registration": JSON.stringify({ box, camera }) }
+      : {};
+  }
+  async function secondary(signal) {
+    if (!live || task.value !== "ar" || !aux.srcObject || aux.readyState < 2)
+      return;
+    const stream = aux.srcObject;
+    const source = capture(aux, aux.videoWidth, aux.videoHeight);
+    const body = await new Promise((r) => source.toBlob(r, "image/jpeg", 0.88));
+    const response = await fetch("/api/detect?mode=ar", {
+      method: "POST",
+      signal,
+      body,
+      headers: { ...headers(aux), "X-Aux": "1" },
+    });
+    const data = await response.json();
+    if (!signal.aborted && stream === aux.srcObject && response.ok) {
+      auxFrame = { source, data };
+      renderAux();
+    }
+  }
+  async function infer(source, signal, simulated = false) {
     const body = await new Promise((resolve) =>
       source.toBlob(resolve, "image/jpeg", 0.86),
     );
@@ -255,6 +305,7 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
       "/api/detect" + (task.value === "detect" ? "" : "?mode=" + task.value),
       {
         method: "POST",
+        headers: task.value === "ar" ? headers(video, simulated) : {},
         body,
         signal,
         redirect: "error",
@@ -292,7 +343,12 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
       controls();
       paint(frame, source, [], live);
     } else {
-      last = { source, geometry: data, hits: track(data.visible || []) };
+      last = {
+        source,
+        geometry: data,
+        simulated: simulated && task.value === "ar",
+        hits: track(data.visible || []),
+      };
       controls();
       showGeometry();
     }
@@ -302,10 +358,15 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
     const start = performance.now();
     try {
       if (video.readyState >= 2)
-        await infer(
-          capture(video, video.videoWidth, video.videoHeight),
-          signal,
-        );
+        await Promise.all([
+          infer(capture(video, video.videoWidth, video.videoHeight), signal),
+          secondary(signal).catch(() => {
+            if (!signal.aborted) {
+              auxFrame = null;
+              $("sideFrame").width = 1;
+            }
+          }),
+        ]);
       if (!signal.aborted)
         setTimeout(
           () => loop(signal),
@@ -355,7 +416,11 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
       const bitmap = await createImageBitmap(blob);
       try {
         if (!signal.aborted)
-          await infer(capture(bitmap, bitmap.width, bitmap.height), signal);
+          await infer(
+            capture(bitmap, bitmap.width, bitmap.height),
+            signal,
+            !file,
+          );
       } finally {
         bitmap.close();
       }

@@ -1,4 +1,4 @@
-import {initWorkstation} from "./workstation";
+import { initWorkstation } from "./workstation";
 import { station } from "./station";
 import "./style.css";
 import { initCamera } from "./camera";
@@ -374,11 +374,11 @@ $("home").onclick = () => {
   zoom = 1;
   render();
 };
-initWorkstation(()=>[result,step]);
+initWorkstation(() => [result, step]);
 initCamera(
   (group, done) => open(-1, group, done),
   () => [result, step],
-  (objects) => work.observe(objects, step),
+  (objects, pose) => work.observe(objects, step, pose),
   (code) => {
     if (result?.placed[work.locks.length]?.sku) {
       $("check").value = code;
