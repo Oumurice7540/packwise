@@ -445,3 +445,54 @@ summary {
 #status {
   font-weight: 600;
 }
+#station {
+  margin: 18px;
+  padding: 18px;
+  border: 1px solid #d9e4f4;
+  border-radius: 14px;
+  background: #f8fbff;
+}
+.scanrow,
+.coords {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.scanrow input:not([type="checkbox"]),
+.coords label {
+  flex: 1 1 85px;
+  min-width: 0;
+  margin: 0;
+}
+.coords label:last-child {
+  flex-basis: 170px;
+}
+.coords {
+  margin: 12px 0;
+  font-size: 13px;
+}
+#station details {
+  margin-top: 12px;
+}
+#station summary {
+  color: #2959af;
+  font-weight: 600;
+}
+#station progress {
+  width: 100%;
+  accent-color: #159b83;
+  height: 10px;
+  margin-top: 10px;
+}
+#progress {
+  margin-right: auto;
+}
+#station p,
+#station li {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+#audit {
+  color: #225582;
+}

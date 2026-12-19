@@ -19,6 +19,15 @@
             <i data-lucide="plus"></i>新增商品
           </button>
         </h2>
+        <div class="scanrow">
+          <input
+            id="lookup"
+            list="skus"
+            maxlength="64"
+            placeholder="掃描或輸入 SKU"
+            aria-label="查詢 SKU"
+          /><datalist id="skus"></datalist><button id="find">帶入</button>
+        </div>
         <div id="list"></div>
         <button id="clear">清空清單</button>
         <h3><i data-lucide="box"></i>紙箱內徑</h3>
@@ -50,6 +59,7 @@
           <div id="workbench">
             <select id="task" aria-label="攝影機功能" disabled>
               <option value="detect">AI 商品辨識</option>
+              <option value="barcode">條碼與 SKU</option>
               <option value="top">① 頂面量長寬</option>
               <option value="side">② 側面量高度</option>
               <option value="ar">AR 裝箱引導</option>
@@ -99,6 +109,42 @@
         </div>
         <div id="stats"></div>
         <div id="guide"></div>
+        <div id="station" hidden>
+          <div class="scanrow">
+            <strong id="progress"></strong><button id="undo">撤銷上一件</button
+            ><button id="restart">重設進度</button>
+          </div>
+          <progress id="meter"></progress>
+          <div id="pending">
+            <p id="target"></p>
+            <div class="coords">
+              <label>X 起點<input id="px" type="number" min="0" /></label
+              ><label>Y 起點<input id="py" type="number" min="0" /></label
+              ><label>底高<input id="pz" type="number" min="0" /></label
+              ><label>方向與尺寸 cm<select id="pose"></select></label>
+            </div>
+            <div class="scanrow">
+              <input
+                id="check"
+                maxlength="64"
+                placeholder="核對 SKU"
+                aria-label="核對 SKU"
+              /><button id="observed" disabled>套用 AR 位置</button
+              ><button class="primary" id="lock">確認放置並重算</button>
+            </div>
+          </div>
+          <p id="audit" role="status"></p>
+          <details>
+            <summary>已放商品明細</summary>
+            <ol id="log"></ol>
+          </details>
+          <details>
+            <summary>包材與運費試算 · NT$</summary>
+            <small>範例費率可調整，材積採箱內徑估計。每公斤進位計價。</small>
+            <div id="rates" class="coords"></div>
+            <p id="quote"></p>
+          </details>
+        </div>
       </section>
     </main>
     <dialog>
@@ -108,7 +154,11 @@
           <p id="advice"></p>
           <label>商品規格<select id="presets"></select></label>
         </div>
-        <label>商品名稱<input required maxlength="30" name="product" /></label>
+        <label
+          >SKU／條碼（選填，儲存時記住規格）<input
+            name="sku"
+            maxlength="64" /></label
+        ><label>商品名稱<input required maxlength="30" name="product" /></label>
         <button type="button" id="applySize" hidden>
           套用最近量測（進位至整公分）
         </button>

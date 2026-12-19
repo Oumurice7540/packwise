@@ -1,3 +1,4 @@
+import { station } from "./station";
 import "./style.css";
 import { initCamera } from "./camera";
 import { suggestion } from "./catalog";
@@ -73,18 +74,50 @@ function stop() {
   clearInterval(timer);
   timer = null;
 }
+const work = station(
+  () => rows,
+  () => result,
+  update,
+);
+const inventory = new Map(
+  JSON.parse(localStorage.getItem("pack-skus") || "[]"),
+);
+function suggestions() {
+  $("skus").replaceChildren(
+    ...Array.from(inventory, ([code, item]) => new Option(item.name, code)),
+  );
+}
+suggestions();
+function lookup(code) {
+  if (!code) return;
+  open(-1);
+  const saved = inventory.get(code);
+  if (saved) fill({ ...saved, qty: 1 });
+  else {
+    f.sku.value = code;
+    f.product.focus();
+  }
+  $("lookup").value = "";
+}
+$("find").onclick = () => lookup($("lookup").value.trim());
+$("lookup").onkeydown = (e) => {
+  if (e.key === "Enter") $("find").click();
+};
 function update() {
   stop();
   step = 0;
   localStorage.setItem("pack-v1", JSON.stringify(rows));
-  result = plan(rows, +$("box").value);
+  result = plan(rows, +$("box").value, work.locks);
+  if (work.locks.length && result && work.locks.length < result.placed.length)
+    step = work.locks.length + 1;
+  work.render();
   $("count").textContent = rows.reduce((n, r) => n + r.qty, 0) + " 件";
   $("clear").hidden = !rows.length;
   $("list").innerHTML =
     rows
       .map(
         (r, i) =>
-          `<button class="row"><span class="tile" style="color:${colors[i % 6]}"><i data-lucide="box"></i></span><div>${escapeName(r.name)} ${r.fragile ? "<em>易碎</em>" : ""}<small>${fmt(r.size)} cm · ${r.weight} g</small></div>×${r.qty}<i data-lucide="pencil"></i></button>`,
+          `<button class="row"><span class="tile" style="color:${colors[i % 6]}"><i data-lucide="box"></i></span><div>${escapeName(r.name)}${r.sku ? " · " + escapeName(r.sku) : ""} ${r.fragile ? "<em>易碎</em>" : ""}<small>${fmt(r.size)} cm · ${r.weight} g</small></div>×${r.qty}<i data-lucide="pencil"></i></button>`,
       )
       .join("") || "請新增商品";
   Array.from($("list").children).forEach((b, i) => (b.onclick = () => open(i)));
@@ -163,6 +196,7 @@ function guide() {
 $("box").onchange = update;
 $("clear").onclick = () => {
   if (confirm("清空本次商品清單？已記住的規格會保留。")) {
+    if (!work.guard()) return;
     rows = [];
     $("box").value = -1;
     update();
@@ -170,6 +204,7 @@ $("clear").onclick = () => {
 };
 $("reset").onclick = () => {
   if (confirm("用範例取代目前清單？")) {
+    if (!work.guard()) return;
     rows = samples.slice();
     $("box").value = -1;
     update();
@@ -240,6 +275,7 @@ function open(i, group = null, done = null) {
   modal.showModal();
 }
 function fill(r) {
+  f.sku.value = r.sku || "";
   f.product.value = r.name;
   [...r.size, r.weight, r.qty, r.pad].forEach((v, j) => (f["n" + j].value = v));
   f.rotation.value = r.rotation;
@@ -257,6 +293,7 @@ f.fragile.onchange = () => {
 $("add").onclick = () => open(-1);
 $("cancel").onclick = () => modal.close();
 $("delete").onclick = () => {
+  if (!work.guard()) return;
   rows.splice(edit, 1);
   modal.close();
   update();
@@ -271,6 +308,7 @@ form.onsubmit = (e) => {
   if (rows.reduce((v, r, i) => v + (i === edit ? 0 : r.qty), qty) > 20)
     return alert("單次最多計算 20 件");
   const item = {
+    sku: f.sku.value.trim(),
     name: f.product.value.trim(),
     size: [x, y, z],
     weight,
@@ -280,6 +318,21 @@ form.onsubmit = (e) => {
     stack: f.stack.checked,
     fragile: f.fragile.checked,
   };
+  if (item.sku && inventory.has(item.sku)) {
+    const previous = inventory.get(item.sku);
+    if (
+      JSON.stringify({ ...previous, qty: 1 }) !==
+        JSON.stringify({ ...item, qty: 1 }) &&
+      !confirm("更新此 SKU 的本機規格？既有訂單列會保留原規格。")
+    )
+      return;
+  }
+  if (!work.guard()) return;
+  if (item.sku) {
+    inventory.set(item.sku, item);
+    localStorage.setItem("pack-skus", JSON.stringify([...inventory]));
+    suggestions();
+  }
   rows[edit < 0 ? rows.length : edit] = item;
   if (selection) {
     const category = selection.group.category;
@@ -323,5 +376,16 @@ $("home").onclick = () => {
 initCamera(
   (group, done) => open(-1, group, done),
   () => [result, step],
+  (objects) => work.observe(objects, step),
+  (code) => {
+    if (result?.placed[work.locks.length]?.sku) {
+      $("check").value = code;
+      $("audit").textContent =
+        code === result.placed[work.locks.length].sku
+          ? "條碼符合，請核對位置。"
+          : "條碼不符合待放商品。";
+      $("station").scrollIntoView({ block: "center" });
+    } else lookup(code);
+  },
 );
 update();

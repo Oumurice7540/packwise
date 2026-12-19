@@ -103,7 +103,9 @@ export function draw(svg, plan, step, angle, tilt, zoom) {
         x +
         " " +
         y +
-        ')"><circle r="13" fill="white" stroke="' +
+        ')"><circle r="13" fill="' +
+        (a.locked ? "#95edcd" : "white") +
+        '" stroke="' +
         (n === step ? "#182e56" : "#ffffffaa") +
         '" stroke-width="2"/><text text-anchor="middle" y="5" font-size="14" font-weight="700" fill="#203451">' +
         n +

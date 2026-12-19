@@ -1,3 +1,4 @@
+import { tracker } from "./fulfillment";
 import { overlay, initTools } from "./overlay";
 import { groupFrame } from "./catalog";
 
@@ -25,12 +26,13 @@ function paint(canvas, source, hits, live) {
   ctx.lineWidth = 3;
   for (const {
     name,
+    track,
     score,
     box: [x, y, w, h],
   } of hits) {
     ctx.strokeStyle = "#4df5c2";
     ctx.strokeRect(x, y, w, h);
-    const text = name + " " + percent(score);
+    const text = (track ? "#" + track + " " : "") + name + " " + percent(score);
     const width = ctx.measureText(text).width + 16;
     const left = Math.max(0, Math.min(x, canvas.width - width));
     const top = y > font + 10 ? y - font - 10 : y;
@@ -41,18 +43,20 @@ function paint(canvas, source, hits, live) {
   }
 }
 
-export function initCamera(onChoose, getGuide) {
+export function initCamera(onChoose, getGuide, observe, onCode) {
+  let track = tracker();
   const task = $("task");
   const record = initTools(() => onChoose(null, null));
   function updateMode() {
     $("instructions").textContent = {
       detect: "",
+      barcode: "對準單一條碼。待放商品有 SKU 時用於核對，其他情況可帶入商品。",
       top: "0 號黑框邊長須為 5 cm。與頂面同高、平行，鏡頭垂直。素色背景只放一件，長邊橫放。",
       side: "沿用 0 號標記，轉向商品正側面，長度仍水平、高度垂直。標記與量測面共平面。",
       ar: "箱口外側由左上順時針放 1～4 號，黑框內角對齊箱口。藍框為箱口，綠框為目標，橘框為輪廓。按下方箭頭換步。僅供俯視估計。",
     }[task.value];
     $("toolsPanel").hidden = !["top", "side"].includes(task.value);
-    $("print").hidden = !ready || task.value === "detect";
+    $("print").hidden = !ready || ["detect", "barcode"].includes(task.value);
   }
   task.onchange = () => {
     cancel();
@@ -63,8 +67,9 @@ export function initCamera(onChoose, getGuide) {
     message("請開始辨識、選擇照片或試用範例圖。");
   };
   function showGeometry() {
+    observe(last?.geometry?.objects);
     if (!last?.geometry) return;
-    paint(frame, last.source, [], live);
+    paint(frame, last.source, last.hits || [], live);
     message(overlay(frame, last.geometry, ...getGuide()));
   }
   document.addEventListener("guidechange", showGeometry);
@@ -87,6 +92,10 @@ export function initCamera(onChoose, getGuide) {
     return job.signal;
   }
   function controls() {
+    if (!last) {
+      observe(null);
+      track = tracker();
+    }
     task.disabled = !ready;
     $("saveMeasure").disabled = !last?.geometry?.size;
     updateMode();
@@ -215,9 +224,25 @@ export function initCamera(onChoose, getGuide) {
     if (!response.ok) throw Error();
     const data = await response.json();
     if (signal.aborted) return;
-    if (task.value === "detect") show(source, data.detections);
-    else {
-      last = { source, geometry: data };
+    if (task.value === "detect") show(source, track(data.detections));
+    else if (task.value === "barcode") {
+      last = { source, hits: [] };
+      if (data.codes.length === 1) {
+        cancel();
+        const code = data.codes[0];
+        const btn = document.createElement("button");
+        btn.textContent = "使用條碼 " + code;
+        btn.onclick = () => {
+          btn.disabled = true;
+          onCode(code);
+        };
+        matches.replaceChildren(btn);
+        message("已定格，請確認條碼。");
+      } else message("請讓一個清晰條碼入鏡。");
+      controls();
+      paint(frame, source, [], live);
+    } else {
+      last = { source, geometry: data, hits: track(data.visible || []) };
       controls();
       showGeometry();
     }

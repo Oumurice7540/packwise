@@ -11,8 +11,11 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from detector import Detector, PRODUCTS, read_image
 from geometry import analyze, example
+import zxingcpp
+import cv2
+import numpy as np
 
-Mode = Literal["detect","top","side","ar"]
+Mode = Literal["detect","top","side","ar","barcode"]
 
 ROOT = Path(__file__).parent
 LIMIT = 1_500_000
@@ -45,9 +48,24 @@ def info():
 
 @app.get("/api/sample")
 def sample(mode: Mode="detect"):
+    if mode=="barcode":
+        code=zxingcpp.write_barcode(zxingcpp.BarcodeFormat.Code128,"PW-001",560,180)
+        return Response(cv2.imencode(".png",np.asarray(code))[1].tobytes(), media_type="image/png")
     if mode != "detect":
         return Response(example(mode),media_type="image/png")
     return FileResponse(ROOT / "tests" / "coffee.png")
+
+
+def in_box(hits, transform):
+    """Retain detections whose centers project inside the calibrated rim."""
+    inverse = np.linalg.inv(transform)
+    visible = []
+    for hit in hits:
+        x,y,w,h = hit["box"]
+        u,v,z = inverse @ [x+w/2,y+h/2,1]
+        if z and 0 <= u/z <= 500 and 0 <= v/z <= 500:
+            visible.append(hit)
+    return visible
 
 
 @app.post("/api/detect")
@@ -63,8 +81,15 @@ async def detect(request: Request, mode: Mode="detect"):
             raise HTTPException(413, "影像過大")
         data.extend(chunk)
     try:
+        if mode=="barcode":
+            codes=await run_in_threadpool(lambda: zxingcpp.read_barcodes(read_image(data)))
+            return {"codes":list(dict.fromkeys(c.text.strip() for c in codes if 0<len(c.text.strip())<=64))}
         if mode != "detect":
-            return await run_in_threadpool(lambda: analyze(read_image(data),mode))
+            result = await run_in_threadpool(lambda: analyze(read_image(data),mode))
+            if mode == "ar" and "transform" in result:
+                hits = await run_in_threadpool(request.app.state.detector.detect, data)
+                result["visible"] = in_box(hits,result["transform"])
+            return result
         detections = await run_in_threadpool(request.app.state.detector.detect, data)
     except ValueError as error:
         raise HTTPException(400, str(error)) from error
