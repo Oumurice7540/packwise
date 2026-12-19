@@ -52,13 +52,17 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
   function updateMode() {
     $("instructions").textContent = {
       detect: "",
+      depth:
+        "本機 Depth Anything V2 · 首次使用會下載約 27 MB 模型。每幀相對遠近，不能換算公分。",
       barcode: "對準單一條碼。待放商品有 SKU 時用於核對，其他情況可帶入商品。",
       top: "0 號黑框邊長須為 5 cm。與頂面同高、平行，鏡頭垂直。素色背景只放一件，長邊橫放。",
       side: "沿用 0 號標記，轉向商品正側面，長度仍水平、高度垂直。標記與量測面共平面。",
       ar: "箱口外側由左上順時針放 1～4 號，黑框內角對齊箱口。藍框為箱口，綠框為目標，橘框為輪廓。按下方箭頭換步。僅供俯視估計。",
     }[task.value];
+    $("depthTools").hidden = task.value !== "depth";
     $("toolsPanel").hidden = !["top", "side"].includes(task.value);
-    $("print").hidden = !ready || ["detect", "barcode"].includes(task.value);
+    $("print").hidden =
+      !ready || ["detect", "barcode", "depth"].includes(task.value);
   }
   task.onchange = () => {
     cancel();
@@ -97,6 +101,7 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
   }
   function controls() {
     if (!last) {
+      $("timing").textContent = "";
       observe(null);
       track = tracker();
     }
@@ -157,8 +162,33 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
       if (!signal.aborted) message(offline);
     }
   }
+  function heat() {
+    if (!last?.depth) return;
+    const { source, map, depth } = last;
+    frame.width = source.width;
+    frame.height = source.height;
+    const ctx = frame.getContext("2d");
+    ctx.drawImage(source, 0, 0);
+    ctx.globalAlpha = +$("blend").value / 100;
+    ctx.drawImage(map, 0, 0, source.width, source.height);
+    $("timing").textContent =
+      "CPU 推論 " +
+      depth.ms +
+      " ms · " +
+      depth.width +
+      " × " +
+      depth.height +
+      " · 相對深度";
+  }
+  $("blend").oninput = heat;
   function pause() {
     cancel();
+    if (last?.depth) {
+      controls();
+      heat();
+      message("深度已定格");
+      return;
+    }
     if (last?.geometry) {
       controls();
       showGeometry();
@@ -226,11 +256,20 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
         redirect: "error",
       },
     );
-    if (!response.ok) throw Error();
     const data = await response.json();
+    if (!response.ok) throw Error(data.detail || "辨識失敗");
     if (signal.aborted) return;
     if (task.value === "detect") show(source, track(data.detections));
-    else if (task.value === "barcode") {
+    else if (task.value === "depth") {
+      const map = new Image();
+      map.src = "data:image/jpeg;base64," + data.heat;
+      await map.decode();
+      if (signal.aborted) return;
+      last = { source, map, depth: data };
+      controls();
+      heat();
+      message("相對深度 · 亮黃較近，暗紫較遠。");
+    } else if (task.value === "barcode") {
       last = { source, hits: [] };
       if (data.codes.length === 1) {
         cancel();
@@ -266,9 +305,10 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
           () => loop(signal),
           Math.max(0, 400 - (performance.now() - start)),
         );
-    } catch {
+    } catch (e) {
       if (signal.aborted) return;
       close();
+      if (task.value === "depth") return message(e.message);
       message("辨識服務無法回應，請檢查 Python 服務後重試。");
     }
   }
@@ -313,7 +353,8 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
       } finally {
         bitmap.close();
       }
-    } catch {
+    } catch (e) {
+      if (!signal.aborted && task.value === "depth") return message(e.message);
       if (!signal.aborted) message("無法辨識照片，請檢查圖片格式與本機服務。");
     }
   }

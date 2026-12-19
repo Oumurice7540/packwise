@@ -108,6 +108,7 @@
             <div id="workbench">
               <select id="task" aria-label="攝影機功能" disabled>
                 <option value="detect">AI 商品辨識</option>
+                <option value="depth">AI 深度與重建</option>
                 <option value="barcode">條碼與 SKU</option>
                 <option value="top">① 頂面量長寬</option>
                 <option value="side">② 側面量高度</option>
@@ -149,6 +150,20 @@
               <button id="demo" disabled>試用範例圖</button>
             </div>
             <p id="status" role="status"></p>
+            <div id="depthTools" hidden>
+              <div class="knobs">
+                <span>遠</span><span class="heatKey"></span><span>近</span>
+                <label
+                  >熱圖混合<input
+                    type="range"
+                    min="0"
+                    max="100"
+                    value="85"
+                    id="blend"
+                /></label>
+              </div>
+              <small id="timing"></small>
+            </div>
             <div id="matches"></div>
             <div id="toolsPanel" hidden>
               <div id="measurements"></div>

@@ -12,11 +12,12 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from detector import Detector, PRODUCTS, read_image
 from calibration import calibrate,corners
 from geometry import analyze, example
+import depth
 import zxingcpp
 import cv2
 import numpy as np
 
-Mode = Literal["detect","top","side","ar","barcode","board"]
+Mode = Literal["detect","top","side","ar","barcode","board","depth"]
 
 ROOT = Path(__file__).parent
 LIMIT = 1_500_000
@@ -62,6 +63,8 @@ def info():
 
 @app.get("/api/sample")
 def sample(mode: Mode="detect"):
+    if mode=="depth":
+        return FileResponse(ROOT / "tests" / "coffee.png")
     if mode=="barcode":
         code=zxingcpp.write_barcode(zxingcpp.BarcodeFormat.Code128,"PW-001",560,180)
         return Response(cv2.imencode(".png",np.asarray(code))[1].tobytes(), media_type="image/png")
@@ -95,6 +98,11 @@ async def detect(request: Request, mode: Mode="detect"):
             raise HTTPException(413, "影像過大")
         data.extend(chunk)
     try:
+        if mode=="depth":
+            try:
+                return await run_in_threadpool(lambda: depth.infer(read_image(data)))
+            except (OSError,ImportError,RuntimeError) as e:
+                raise HTTPException(503,"無法啟動深度模型，請檢查網路與 onnxruntime 安裝。") from e
         if mode=="board":
             return await run_in_threadpool(lambda: corners(read_image(data)))
         if mode=="barcode":

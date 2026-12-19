@@ -622,3 +622,10 @@ main {
     height: 360px;
   }
 }
+.heatKey {
+  display: inline-block;
+  width: 110px;
+  height: 9px;
+  background: linear-gradient(90deg, #090123, #711f81, #ee5726, #fffc92);
+  border-radius: 8px;
+}
