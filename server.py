@@ -10,12 +10,13 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from detector import Detector, PRODUCTS, read_image
+from calibration import calibrate,corners
 from geometry import analyze, example
 import zxingcpp
 import cv2
 import numpy as np
 
-Mode = Literal["detect","top","side","ar","barcode"]
+Mode = Literal["detect","top","side","ar","barcode","board"]
 
 ROOT = Path(__file__).parent
 LIMIT = 1_500_000
@@ -34,6 +35,19 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1
 @app.get("/")
 def page():
     return FileResponse(ROOT / "Packwise.html", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/board")
+def board():
+    return FileResponse(ROOT / "board.html")
+
+
+@app.post("/api/calibrate")
+def calibration(size: tuple[int,int], samples: list[list[tuple[float,float]]]):
+    try:
+        return calibrate(size,samples)
+    except (ValueError,cv2.error) as e:
+        raise HTTPException(400, str(e)) from e
 
 
 @app.get("/markers")
@@ -81,6 +95,8 @@ async def detect(request: Request, mode: Mode="detect"):
             raise HTTPException(413, "影像過大")
         data.extend(chunk)
     try:
+        if mode=="board":
+            return await run_in_threadpool(lambda: corners(read_image(data)))
         if mode=="barcode":
             codes=await run_in_threadpool(lambda: zxingcpp.read_barcodes(read_image(data)))
             return {"codes":list(dict.fromkeys(c.text.strip() for c in codes if 0<len(c.text.strip())<=64))}

@@ -1,3 +1,4 @@
+import {initWorkstation} from "./workstation";
 import { station } from "./station";
 import "./style.css";
 import { initCamera } from "./camera";
@@ -373,6 +374,7 @@ $("home").onclick = () => {
   zoom = 1;
   render();
 };
+initWorkstation(()=>[result,step]);
 initCamera(
   (group, done) => open(-1, group, done),
   () => [result, step],

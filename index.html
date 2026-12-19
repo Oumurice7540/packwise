@@ -44,68 +44,129 @@
           <button id="model" class="active">
             <i data-lucide="box"></i>3D 裝箱</button
           ><button id="cam"><i data-lucide="video"></i>即時攝影機</button>
+          <span id="engine">WebGL 2　·　V5</span>
         </div>
-        <div id="stage">
-          <svg id="scene" viewBox="-320 -210 640 420"></svg>
-          <div class="tools">
-            <button id="top">俯視</button
-            ><button id="home" title="重設視角">
-              <i data-lucide="scan"></i>
-            </button>
-          </div>
-          <div class="hint">拖曳旋轉　·　滾輪縮放　·　數字代表放置順序</div>
-        </div>
-        <div id="video" hidden>
-          <div id="workbench">
-            <select id="task" aria-label="攝影機功能" disabled>
-              <option value="detect">AI 商品辨識</option>
-              <option value="barcode">條碼與 SKU</option>
-              <option value="top">① 頂面量長寬</option>
-              <option value="side">② 側面量高度</option>
-              <option value="ar">AR 裝箱引導</option>
-            </select>
-            <a id="print" href="/markers" target="_blank" rel="noopener" hidden
-              >列印定位標記 ↗</a
-            >
-            <small id="instructions"></small>
-          </div>
-          <div id="monitor">
-            <video autoplay muted playsinline hidden></video>
-            <canvas id="frame" hidden></canvas>
-            <div id="welcome">
-              <i data-lucide="scan"></i><strong>商品辨識工作區</strong>
-              <span>將商品分開放置，讓鏡頭看見完整輪廓</span>
+        <div id="desk">
+          <div id="stage">
+            <div id="glArea">
+              <canvas id="gl"></canvas>
+              <div id="empty" hidden>尚無可顯示的配置</div>
+              <div class="legends">
+                <span>俯視 XY</span><span>正視 XZ</span><span>右側 YZ</span>
+              </div>
             </div>
-            <span id="mode">待機</span>
+            <svg id="scene" viewBox="-320 -210 640 420"></svg>
+            <div class="tools">
+              <button id="top">俯視</button
+              ><button id="home" title="重設視角">
+                <i data-lucide="scan"></i>
+              </button>
+            </div>
+            <div id="layers" class="knobs">
+              <label><input type="checkbox" id="shell" checked />透明箱</label
+              ><label
+                >底高篩選<input
+                  type="range"
+                  id="layer"
+                  min="1"
+                  max="24"
+                  value="24" /><output id="cut"></output></label
+              ><label
+                >分層<input id="spread" type="range" min="0" max="14" value="0"
+              /></label>
+            </div>
+            <div class="hint">拖曳旋轉　·　滾輪縮放　·　數字代表放置順序</div>
           </div>
-          <div class="camera-actions">
-            <button id="toggle"><i data-lucide="video"></i>開啟攝影機</button>
-            <button id="scan" class="primary" disabled>開始辨識</button>
-            <button id="photo" disabled>選擇照片</button>
-            <input
-              id="file"
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              hidden
-            />
-            <button id="demo" disabled>試用範例圖</button>
+          <div id="video" hidden>
+            <div class="knobs devices">
+              <select id="rig" aria-label="鏡頭模式">
+                <option value="one">A 單鏡頭</option>
+                <option value="two">B 雙鏡頭</option>
+              </select>
+              <select id="primary" aria-label="主鏡頭">
+                <option value="">預設鏡頭</option>
+              </select>
+              <select id="secondary" aria-label="輔助鏡頭" hidden></select>
+              <button id="refresh">搜尋設備</button>
+            </div>
+            <small id="rigStatus"></small>
+            <details id="calibration">
+              <summary>鏡頭校正</summary>
+              <small
+                >用平整棋盤在不同位置、距離與傾角拍攝六次，請勿變焦。</small
+              >
+              <div class="knobs">
+                <a href="/board" target="_blank" rel="noopener">列印棋盤</a
+                ><select id="which">
+                  <option value="main">主鏡頭</option>
+                  <option value="aux">輔助鏡頭</option></select
+                ><button id="take">擷取角點</button
+                ><button id="forget">清除校正</button>
+              </div>
+              <small id="calStatus"></small>
+            </details>
+            <div id="workbench">
+              <select id="task" aria-label="攝影機功能" disabled>
+                <option value="detect">AI 商品辨識</option>
+                <option value="barcode">條碼與 SKU</option>
+                <option value="top">① 頂面量長寬</option>
+                <option value="side">② 側面量高度</option>
+                <option value="ar">AR 裝箱引導</option>
+              </select>
+              <a
+                id="print"
+                href="/markers"
+                target="_blank"
+                rel="noopener"
+                hidden
+                >列印定位標記 ↗</a
+              >
+              <small id="instructions"></small>
+            </div>
+            <div id="monitor">
+              <video autoplay muted playsinline hidden></video>
+              <canvas id="frame" hidden></canvas>
+              <div id="welcome">
+                <i data-lucide="scan"></i><strong>商品辨識工作區</strong>
+                <span>將商品分開放置，讓鏡頭看見完整輪廓</span>
+              </div>
+              <span id="mode">待機</span>
+            </div>
+            <div id="aux" hidden>
+              <video muted autoplay playsinline id="sideVideo"></video
+              ><canvas id="sideFrame"></canvas><span>輔助視角</span>
+            </div>
+            <div class="camera-actions">
+              <button id="toggle"><i data-lucide="video"></i>開啟攝影機</button>
+              <button id="scan" class="primary" disabled>開始辨識</button>
+              <button id="photo" disabled>選擇照片</button>
+              <input
+                id="file"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                hidden
+              />
+              <button id="demo" disabled>試用範例圖</button>
+            </div>
+            <p id="status" role="status"></p>
+            <div id="matches"></div>
+            <div id="toolsPanel" hidden>
+              <div id="measurements"></div>
+              <button id="saveMeasure" class="primary" disabled>
+                記錄量測
+              </button>
+              <button id="newMeasured">新增商品</button
+              ><button id="discard">清除量測</button>
+            </div>
+            <details>
+              <summary id="service">AI 辨識</summary>
+              <p id="classes"></p>
+            </details>
+            <small id="privacy"
+              >按下辨識或選擇照片後，影像只送至本機 Python
+              服務處理，不存檔。</small
+            >
           </div>
-          <p id="status" role="status"></p>
-          <div id="matches"></div>
-          <div id="toolsPanel" hidden>
-            <div id="measurements"></div>
-            <button id="saveMeasure" class="primary" disabled>記錄量測</button>
-            <button id="newMeasured">新增商品</button
-            ><button id="discard">清除量測</button>
-          </div>
-          <details>
-            <summary id="service">AI 辨識</summary>
-            <p id="classes"></p>
-          </details>
-          <small id="privacy"
-            >按下辨識或選擇照片後，影像只送至本機 Python
-            服務處理，不存檔。</small
-          >
         </div>
         <div id="stats"></div>
         <div id="guide"></div>

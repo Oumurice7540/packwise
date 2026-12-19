@@ -1,3 +1,5 @@
+import { rig } from "./rig";
+import { calibration } from "./calibrate";
 import { tracker } from "./fulfillment";
 import { overlay, initTools } from "./overlay";
 import { groupFrame } from "./catalog";
@@ -80,6 +82,8 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
   const video = document.querySelector("video");
   const frame = $("frame"),
     matches = $("matches");
+  const devices = rig(video, close);
+  calibration(capture);
   let ready = false,
     live = false,
     last = null,
@@ -124,6 +128,7 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
   function close() {
     cancel();
     video.srcObject?.getTracks().forEach((t) => t.stop());
+    devices.release();
     video.srcObject = null;
     last = null;
     frame.width = 1;
@@ -273,15 +278,8 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
     const signal = job.signal;
     message("請允許瀏覽器使用攝影機。");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" },
-        audio: false,
-      });
-      if (signal.aborted) return stream.getTracks().forEach((t) => t.stop());
-      video.srcObject = stream;
-      stream.getVideoTracks()[0].onended = () => {
-        if (video.srcObject === stream) close();
-      };
+      await devices.start(signal);
+      if (signal.aborted) return;
       controls();
       message(ready ? "預覽中，按「開始辨識」才會分析影像。" : offline);
     } catch {
@@ -327,7 +325,7 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
   };
   $("demo").onclick = () => photo();
   function tab(cam) {
-    $("stage").hidden = cam;
+    $("desk").classList.toggle("split", cam);
     $("video").hidden = !cam;
     $("cam").classList.toggle("active", cam);
     $("model").classList.toggle("active", !cam);
