@@ -47,7 +47,7 @@ try {
   assert.match(await page.innerText("#audit"), /未變更/);
   await page.fill("#px", "0");
   await page.reload();
-  await page.fill("#check","PW-001");
+  await page.fill("#check", "PW-001");
   await page.click("#station details:last-child summary");
   if (process.env.SCREENSHOT)
     await page.screenshot({ path: process.env.SCREENSHOT, fullPage: true });
