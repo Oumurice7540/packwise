@@ -1,4 +1,6 @@
 import "./style.css";
+import { initCamera } from "./camera";
+import { suggestion } from "./catalog";
 import {
   createIcons,
   PackageOpen,
@@ -77,6 +79,7 @@ function update() {
   localStorage.setItem("pack-v1", JSON.stringify(rows));
   result = plan(rows, +$("box").value);
   $("count").textContent = rows.reduce((n, r) => n + r.qty, 0) + " 件";
+  $("clear").hidden = !rows.length;
   $("list").innerHTML =
     rows
       .map(
@@ -157,6 +160,13 @@ function guide() {
   icons();
 }
 $("box").onchange = update;
+$("clear").onclick = () => {
+  if (confirm("清空本次商品清單？已記住的規格會保留。")) {
+    rows = [];
+    $("box").value = -1;
+    update();
+  }
+};
 $("reset").onclick = () => {
   if (confirm("用範例取代目前清單？")) {
     rows = samples.slice();
@@ -180,7 +190,13 @@ $("numbers").innerHTML = [
       `<label>${v}<input type="number" required min="${i === 5 ? 0 : 1}" max="${[200, 200, 200, 99999, 20, 20][i]}" name="n${i}"></label>`,
   )
   .join("");
-function open(i) {
+const presets = JSON.parse(localStorage.getItem("pack-presets") || "[]");
+let selection;
+function open(i, group = null, done = null) {
+  selection = group ? { group, done } : null;
+  $("recognition").hidden = $("rememberRow").hidden = !group;
+  $("remember").checked = false;
+  form.querySelector(".primary").textContent = group ? "加入清單" : "儲存";
   edit = i;
   const r = rows[i] || {
     name: "",
@@ -193,13 +209,42 @@ function open(i) {
   };
   $("title").textContent = i < 0 ? "新增商品" : "編輯商品";
   $("delete").hidden = i < 0;
+  if (group) {
+    $("title").textContent = "確認辨識商品";
+    const defaults = suggestion(group.category);
+    $("advice").textContent =
+      defaults.note + " 尺寸、重量須實測，若同類商品規格不同，請分開掃描。";
+    const options = $("presets");
+    const choices = presets.filter((p) => p.category === group.category);
+    options.replaceChildren(new Option("手動輸入尺寸與重量", ""));
+    choices.forEach((p, index) =>
+      options.add(
+        new Option(
+          p.name + " · " + fmt(p.size) + " cm · " + p.weight + " g",
+          index,
+        ),
+      ),
+    );
+    options.onchange = () => {
+      const item = choices[options.value] || {
+        ...defaults,
+        name: group.name,
+        size: ["", "", ""],
+        weight: "",
+      };
+      fill({ ...item, qty: group.qty });
+    };
+    options.onchange();
+  } else fill(r);
+  modal.showModal();
+}
+function fill(r) {
   f.product.value = r.name;
   [...r.size, r.weight, r.qty, r.pad].forEach((v, j) => (f["n" + j].value = v));
   f.rotation.value = r.rotation;
   f.fragile.checked = !!r.fragile;
   f.stack.checked = r.stack;
   f.stack.disabled = !!r.fragile;
-  modal.showModal();
 }
 f.fragile.onchange = () => {
   f.stack.disabled = f.fragile.checked;
@@ -224,7 +269,7 @@ form.onsubmit = (e) => {
   if (!f.product.value.trim()) return alert("請輸入商品名稱");
   if (rows.reduce((v, r, i) => v + (i === edit ? 0 : r.qty), qty) > 20)
     return alert("單次最多計算 20 件");
-  rows[edit < 0 ? rows.length : edit] = {
+  const item = {
     name: f.product.value.trim(),
     size: [x, y, z],
     weight,
@@ -234,6 +279,18 @@ form.onsubmit = (e) => {
     stack: f.stack.checked,
     fragile: f.fragile.checked,
   };
+  rows[edit < 0 ? rows.length : edit] = item;
+  if (selection) {
+    const category = selection.group.category;
+    if ($("remember").checked) {
+      const index = presets.findIndex(
+        (p) => p.category === category && p.name === item.name,
+      );
+      presets[index < 0 ? presets.length : index] = { ...item, category };
+      localStorage.setItem("pack-presets", JSON.stringify(presets));
+    }
+    selection.done();
+  }
   modal.close();
   update();
 };
@@ -262,37 +319,5 @@ $("home").onclick = () => {
   zoom = 1;
   render();
 };
-const video = document.querySelector("video");
-let request = 0;
-function closeCamera() {
-  request++;
-  video.srcObject?.getTracks().forEach((t) => t.stop());
-  video.srcObject = null;
-  $("toggle").textContent = "開啟攝影機";
-  $("status").textContent = "僅供本機預覽，請手動輸入商品資訊。";
-}
-$("toggle").onclick = async () => {
-  if (video.srcObject) return closeCamera();
-  const id = ++request;
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-    if (id !== request) return stream.getTracks().forEach((t) => t.stop());
-    video.srcObject = stream;
-    $("toggle").textContent = "關閉攝影機";
-  } catch {
-    if (id === request)
-      $("status").textContent =
-        "無法取得影像，請確認 HTTPS 或 localhost、攝影機與權限。";
-  }
-};
-function tab(cam) {
-  closeCamera();
-  $("stage").hidden = cam;
-  $("video").hidden = !cam;
-  $("cam").classList.toggle("active", cam);
-  $("model").classList.toggle("active", !cam);
-}
-$("cam").onclick = () => tab(true);
-$("model").onclick = () => tab(false);
-window.addEventListener("pagehide", closeCamera);
+initCamera((group, done) => open(-1, group, done));
 update();

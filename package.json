@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node --test",
     "dev": "vite",
-    "build": "vite build && node standalone.js"
+    "build": "vite build && node standalone.js",
+    "test:camera": "node tests/camera.mjs"
   },
   "keywords": [],
   "author": "",
@@ -14,5 +15,8 @@
     "lucide": "^1.94.0",
     "vite": "^8.4.4"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "playwright-core": "^1.56.1"
+  }
 }

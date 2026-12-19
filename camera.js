@@ -1,0 +1,267 @@
+import { groupFrame } from "./catalog";
+
+const $ = (id) => document.getElementById(id);
+const percent = (score) => Math.round(score * 100) + "%";
+const offline =
+  "請在專案目錄執行 python start.py，並從 http://127.0.0.1:8765 開啟 AI 版。";
+
+function capture(source, width, height) {
+  const ratio = Math.min(1, 960 / Math.max(width, height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(width * ratio));
+  canvas.height = Math.max(1, Math.round(height * ratio));
+  canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+function paint(canvas, source, hits, live) {
+  canvas.width = source.width;
+  canvas.height = source.height;
+  const ctx = canvas.getContext("2d");
+  if (!live) ctx.drawImage(source, 0, 0);
+  const font = Math.max(12, Math.round(canvas.width / 42));
+  ctx.font = "bold " + font + "px system-ui";
+  ctx.lineWidth = 3;
+  for (const {
+    name,
+    score,
+    box: [x, y, w, h],
+  } of hits) {
+    ctx.strokeStyle = "#4df5c2";
+    ctx.strokeRect(x, y, w, h);
+    const text = name + " " + percent(score);
+    const width = ctx.measureText(text).width + 16;
+    const left = Math.max(0, Math.min(x, canvas.width - width));
+    const top = y > font + 10 ? y - font - 10 : y;
+    ctx.fillStyle = "#06584e";
+    ctx.fillRect(left, top, width, font + 10);
+    ctx.fillStyle = "white";
+    ctx.fillText(text, left + 8, top + font + 2);
+  }
+}
+
+export function initCamera(onChoose) {
+  const video = document.querySelector("video");
+  const frame = $("frame"),
+    matches = $("matches");
+  let ready = false,
+    live = false,
+    last = null,
+    job = new AbortController();
+  const message = (text) => ($("status").textContent = text);
+  function cancel() {
+    job.abort();
+    job = new AbortController();
+    live = false;
+    return job.signal;
+  }
+  function controls() {
+    const camera = !!video.srcObject;
+    $("scan").disabled = !camera || !ready;
+    $("scan").textContent = live
+      ? "暫停辨識"
+      : last && camera
+        ? "繼續辨識"
+        : "開始辨識";
+    $("toggle").textContent = camera ? "關閉攝影機" : "開啟攝影機";
+    $("demo").disabled = $("photo").disabled = !ready;
+    $("welcome").hidden = !!last || camera;
+    video.hidden = !camera || (!live && !!last);
+    frame.hidden = !last;
+    $("mode").textContent = live
+      ? "即時辨識"
+      : last
+        ? camera
+          ? "已暫停"
+          : "照片辨識"
+        : camera
+          ? "即時預覽"
+          : "待機";
+  }
+  function close() {
+    cancel();
+    video.srcObject?.getTracks().forEach((t) => t.stop());
+    video.srcObject = null;
+    last = null;
+    frame.width = 1;
+    matches.replaceChildren();
+    controls();
+    message(ready ? "開啟攝影機後按「開始辨識」，或直接選擇照片。" : offline);
+  }
+  async function connect() {
+    ready = false;
+    close();
+    if (!["127.0.0.1", "localhost"].includes(location.hostname)) return;
+    const signal = job.signal;
+    message("正在檢查本機 AI 服務…");
+    try {
+      const res = await fetch("/api/vision", { signal, redirect: "error" });
+      const data = await res.json();
+      if (signal.aborted) return;
+      if (data.model !== "YOLOX-S") throw Error();
+      $("service").textContent =
+        data.model + " · 支援 " + data.categories.length + " 種商品類別";
+      $("classes").textContent = data.categories.join("、");
+      ready = true;
+      controls();
+      message("開啟攝影機後按「開始辨識」，或直接選擇照片。");
+    } catch {
+      if (!signal.aborted) message(offline);
+    }
+  }
+  function pause() {
+    cancel();
+    if (last) paint(frame, last.source, last.hits, false);
+    controls();
+    message(
+      last?.hits.length
+        ? "請確認同類商品是否同款，再加入清單。"
+        : "已暫停，按下辨識即可重試。",
+    );
+  }
+  function show(source, hits) {
+    last = { source, hits };
+    paint(frame, source, hits, live);
+    controls();
+    message(
+      hits.length
+        ? "偵測到 " + hits.length + " 件 · 請核對品名、數量與實際規格。"
+        : "未偵測到支援的商品，請調整光線、角度或改用手動新增。",
+    );
+    // Keep buttons stable between frames so a pointer-down isn't lost.
+    const groups = groupFrame(hits);
+    const ids = new Set(groups.map((g) => String(g.category)));
+    for (const child of [...matches.children])
+      if (!ids.has(child.dataset.id)) child.remove();
+    for (const group of groups) {
+      const id = String(group.category);
+      let btn = matches.querySelector('[data-id="' + id + '"]');
+      if (!btn) {
+        btn = document.createElement("button");
+        btn.dataset.id = id;
+        matches.append(btn);
+      }
+      btn.textContent =
+        group.name +
+        " × " +
+        group.qty +
+        "　" +
+        percent(group.score) +
+        "　確認加入 ＋";
+      btn.onclick = () => {
+        if (live) pause();
+        onChoose(group, () => {
+          btn.disabled = true;
+          btn.textContent = group.name + "　已加入 ✓";
+          message("已更新裝箱清單。切換至「3D 裝箱」查看配置。");
+        });
+      };
+    }
+  }
+  async function infer(source, signal) {
+    const body = await new Promise((resolve) =>
+      source.toBlob(resolve, "image/jpeg", 0.86),
+    );
+    if (signal.aborted) return;
+    if (!body) throw Error();
+    const response = await fetch("/api/detect", {
+      method: "POST",
+      body,
+      signal,
+      redirect: "error",
+    });
+    if (!response.ok) throw Error();
+    const { detections } = await response.json();
+    if (!signal.aborted) show(source, detections);
+  }
+  async function loop(signal) {
+    if (signal.aborted) return;
+    const start = performance.now();
+    try {
+      if (video.readyState >= 2)
+        await infer(
+          capture(video, video.videoWidth, video.videoHeight),
+          signal,
+        );
+      if (!signal.aborted)
+        setTimeout(
+          () => loop(signal),
+          Math.max(0, 400 - (performance.now() - start)),
+        );
+    } catch {
+      if (signal.aborted) return;
+      close();
+      message("辨識服務無法回應，請檢查 Python 服務後重試。");
+    }
+  }
+  $("toggle").onclick = async () => {
+    if (video.srcObject) return close();
+    close();
+    const signal = job.signal;
+    message("請允許瀏覽器使用攝影機。");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" },
+        audio: false,
+      });
+      if (signal.aborted) return stream.getTracks().forEach((t) => t.stop());
+      video.srcObject = stream;
+      stream.getVideoTracks()[0].onended = () => {
+        if (video.srcObject === stream) close();
+      };
+      controls();
+      message(ready ? "預覽中，按「開始辨識」才會分析影像。" : offline);
+    } catch {
+      if (!signal.aborted) message("無法開啟攝影機，請確認裝置與瀏覽器權限。");
+    }
+  };
+  $("scan").onclick = () => {
+    if (live) return pause();
+    const signal = cancel();
+    live = true;
+    last = null;
+    matches.replaceChildren();
+    controls();
+    message("分析中…");
+    loop(signal);
+  };
+  async function photo(file) {
+    close();
+    const signal = job.signal;
+    message("分析照片中…");
+    try {
+      const blob =
+        file || (await (await fetch("/api/sample", { signal })).blob());
+      const bitmap = await createImageBitmap(blob);
+      try {
+        if (!signal.aborted)
+          await infer(capture(bitmap, bitmap.width, bitmap.height), signal);
+      } finally {
+        bitmap.close();
+      }
+    } catch {
+      if (!signal.aborted) message("無法辨識照片，請檢查圖片格式與本機服務。");
+    }
+  }
+  $("photo").onclick = () => $("file").click();
+  $("file").onchange = () => {
+    const file = $("file").files[0];
+    $("file").value = "";
+    if (file) photo(file);
+  };
+  $("demo").onclick = () => photo();
+  function tab(cam) {
+    $("stage").hidden = cam;
+    $("video").hidden = !cam;
+    $("cam").classList.toggle("active", cam);
+    $("model").classList.toggle("active", !cam);
+    if (cam) connect();
+    else close();
+  }
+  $("cam").onclick = () => tab(true);
+  $("model").onclick = () => tab(false);
+  window.addEventListener("pagehide", close);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && !$("video").hidden) close();
+  });
+}
