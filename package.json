@@ -9,7 +9,8 @@
     "test:camera": "node tests/camera.mjs",
     "test:geometry": "node tests/geometry.mjs",
     "test:fulfillment": "node tests/fulfillment.mjs",
-    "test:rig": "node tests/rig.mjs"
+    "test:rig": "node tests/rig.mjs",
+    "test:cloud": "node tests/cloud.mjs"
   },
   "keywords": [],
   "author": "",

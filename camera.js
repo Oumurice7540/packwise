@@ -1,3 +1,5 @@
+import { cloudView } from "./cloud";
+import { profile } from "./rig";
 import { rig } from "./rig";
 import { calibration } from "./calibrate";
 import { tracker } from "./fulfillment";
@@ -47,6 +49,7 @@ function paint(canvas, source, hits, live) {
 
 export function initCamera(onChoose, getGuide, observe, onCode) {
   let track = tracker();
+  let cloud;
   const task = $("task");
   const record = initTools(() => onChoose(null, null));
   function updateMode() {
@@ -101,6 +104,7 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
   }
   function controls() {
     if (!last) {
+      cloud?.clear();
       $("timing").textContent = "";
       observe(null);
       track = tracker();
@@ -266,6 +270,8 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
       await map.decode();
       if (signal.aborted) return;
       last = { source, map, depth: data };
+      cloud ??= cloudView();
+      cloud.show(source, data, live ? profile(video) : null);
       controls();
       heat();
       message("相對深度 · 亮黃較近，暗紫較遠。");

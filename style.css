@@ -629,3 +629,13 @@ main {
   background: linear-gradient(90deg, #090123, #711f81, #ee5726, #fffc92);
   border-radius: 8px;
 }
+#cloud {
+  display: block;
+  width: 100%;
+  height: clamp(285px, 36vh, 450px);
+  cursor: grab;
+  touch-action: none;
+}
+#virtual small {
+  margin-top: 7px;
+}

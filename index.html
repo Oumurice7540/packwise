@@ -163,6 +163,20 @@
                 /></label>
               </div>
               <small id="timing"></small>
+              <div id="virtual">
+                <div class="knobs">
+                  <strong>虛擬機位</strong
+                  ><select id="projection" aria-label="點雲投影">
+                    <option value="perspective">透視</option>
+                    <option value="parallel">正交平行</option></select
+                  ><button id="cloudHome">重設視角</button>
+                </div>
+                <canvas id="cloud"></canvas>
+                <small id="cloudInfo">等待深度資料</small
+                ><small
+                  >拖曳旋轉、滾輪縮放 · 深藍色空隙為未觀測或未覆蓋區域</small
+                >
+              </div>
             </div>
             <div id="matches"></div>
             <div id="toolsPanel" hidden>
