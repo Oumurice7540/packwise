@@ -6,7 +6,8 @@
     "test": "node --test",
     "dev": "vite",
     "build": "vite build && node standalone.js",
-    "test:camera": "node tests/camera.mjs"
+    "test:camera": "node tests/camera.mjs",
+    "test:geometry": "node tests/geometry.mjs"
   },
   "keywords": [],
   "author": "",

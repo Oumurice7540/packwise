@@ -1,14 +1,18 @@
 """Run Packwise and the vision API on one loopback-only origin."""
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from detector import Detector, PRODUCTS
+from detector import Detector, PRODUCTS, read_image
+from geometry import analyze, example
+
+Mode = Literal["detect","top","side","ar"]
 
 ROOT = Path(__file__).parent
 LIMIT = 1_500_000
@@ -29,18 +33,25 @@ def page():
     return FileResponse(ROOT / "Packwise.html", headers={"Cache-Control": "no-store"})
 
 
+@app.get("/markers")
+def markers():
+    return FileResponse(ROOT / "markers.html")
+
+
 @app.get("/api/vision")
 def info():
     return {"model": "YOLOX-S", "categories": list(PRODUCTS.values())}
 
 
 @app.get("/api/sample")
-def sample():
+def sample(mode: Mode="detect"):
+    if mode != "detect":
+        return Response(example(mode),media_type="image/png")
     return FileResponse(ROOT / "tests" / "coffee.png")
 
 
 @app.post("/api/detect")
-async def detect(request: Request):
+async def detect(request: Request, mode: Mode="detect"):
     origin = request.headers.get("origin")
     if origin and origin != str(request.base_url).rstrip("/"):
         raise HTTPException(403, "僅限同源存取")
@@ -52,6 +63,8 @@ async def detect(request: Request):
             raise HTTPException(413, "影像過大")
         data.extend(chunk)
     try:
+        if mode != "detect":
+            return await run_in_threadpool(lambda: analyze(read_image(data),mode))
         detections = await run_in_threadpool(request.app.state.detector.detect, data)
     except ValueError as error:
         raise HTTPException(400, str(error)) from error

@@ -83,6 +83,19 @@ def decode(predictions, width, height, scale):
     ]
 
 
+def read_image(jpeg):
+    if not jpeg.startswith(b"\xff\xd8"):
+        raise ValueError("請使用 JPEG")
+    try:
+        image = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8),
+                             cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
+    except cv2.error as error:
+        raise ValueError("無法解碼影像") from error
+    if image is None:
+        raise ValueError("無法解碼影像")
+    return image
+
+
 class Detector:
     def __init__(self):
         ensure_model()
@@ -91,15 +104,7 @@ class Detector:
         self.lock = threading.Lock()
 
     def detect(self, jpeg):
-        if not jpeg.startswith(b"\xff\xd8"):
-            raise ValueError("請使用 JPEG")
-        try:
-            image = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8),
-                                 cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
-        except cv2.error as error:
-            raise ValueError("無法解碼影像") from error
-        if image is None:
-            raise ValueError("無法解碼影像")
+        image = read_image(jpeg)
         height, width = image.shape[:2]
         scale = SIDE / max(width, height)
         w, h = max(1, int(width * scale)), max(1, int(height * scale))

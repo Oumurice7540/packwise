@@ -404,3 +404,44 @@ summary {
     padding: 12px 8px;
   }
 }
+#workbench,
+#toolsPanel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 15px;
+}
+#workbench {
+  background: #eef4ff;
+  justify-content: space-between;
+}
+#instructions:not(:empty) {
+  flex-basis: 100%;
+  color: #415679;
+  text-align: left;
+}
+#instructions:empty {
+  display: none;
+}
+#task {
+  width: auto;
+  margin: 0;
+  font-weight: 600;
+  color: #234da1;
+}
+#print {
+  font-size: 14px;
+  color: #2458bc;
+}
+#applySize {
+  color: #2458bc;
+  margin-top: 10px;
+}
+#measurements {
+  font-weight: 600;
+}
+#status {
+  font-weight: 600;
+}

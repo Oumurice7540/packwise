@@ -123,6 +123,7 @@ function update() {
   guide();
 }
 function guide() {
+  document.dispatchEvent(new Event("guidechange"));
   render();
   const g = $("guide");
   if (!result) {
@@ -319,5 +320,8 @@ $("home").onclick = () => {
   zoom = 1;
   render();
 };
-initCamera((group, done) => open(-1, group, done));
+initCamera(
+  (group, done) => open(-1, group, done),
+  () => [result, step],
+);
 update();

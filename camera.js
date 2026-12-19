@@ -1,3 +1,4 @@
+import { overlay, initTools } from "./overlay";
 import { groupFrame } from "./catalog";
 
 const $ = (id) => document.getElementById(id);
@@ -40,7 +41,37 @@ function paint(canvas, source, hits, live) {
   }
 }
 
-export function initCamera(onChoose) {
+export function initCamera(onChoose, getGuide) {
+  const task = $("task");
+  const record = initTools(() => onChoose(null, null));
+  function updateMode() {
+    $("instructions").textContent = {
+      detect: "",
+      top: "0 號黑框邊長須為 5 cm。與頂面同高、平行，鏡頭垂直。素色背景只放一件，長邊橫放。",
+      side: "沿用 0 號標記，轉向商品正側面，長度仍水平、高度垂直。標記與量測面共平面。",
+      ar: "箱口外側由左上順時針放 1～4 號，黑框內角對齊箱口。藍框為箱口，綠框為目標，橘框為輪廓。按下方箭頭換步。僅供俯視估計。",
+    }[task.value];
+    $("toolsPanel").hidden = !["top", "side"].includes(task.value);
+    $("print").hidden = !ready || task.value === "detect";
+  }
+  task.onchange = () => {
+    cancel();
+    last = null;
+    matches.replaceChildren();
+    controls();
+    updateMode();
+    message("請開始辨識、選擇照片或試用範例圖。");
+  };
+  function showGeometry() {
+    if (!last?.geometry) return;
+    paint(frame, last.source, [], live);
+    message(overlay(frame, last.geometry, ...getGuide()));
+  }
+  document.addEventListener("guidechange", showGeometry);
+  $("saveMeasure").onclick = () => {
+    if (live) pause();
+    if (last?.geometry?.size) message(record(task.value, last.geometry.size));
+  };
   const video = document.querySelector("video");
   const frame = $("frame"),
     matches = $("matches");
@@ -56,6 +87,9 @@ export function initCamera(onChoose) {
     return job.signal;
   }
   function controls() {
+    task.disabled = !ready;
+    $("saveMeasure").disabled = !last?.geometry?.size;
+    updateMode();
     const camera = !!video.srcObject;
     $("scan").disabled = !camera || !ready;
     $("scan").textContent = live
@@ -111,6 +145,11 @@ export function initCamera(onChoose) {
   }
   function pause() {
     cancel();
+    if (last?.geometry) {
+      controls();
+      showGeometry();
+      return;
+    }
     if (last) paint(frame, last.source, last.hits, false);
     controls();
     message(
@@ -164,15 +203,24 @@ export function initCamera(onChoose) {
     );
     if (signal.aborted) return;
     if (!body) throw Error();
-    const response = await fetch("/api/detect", {
-      method: "POST",
-      body,
-      signal,
-      redirect: "error",
-    });
+    const response = await fetch(
+      "/api/detect" + (task.value === "detect" ? "" : "?mode=" + task.value),
+      {
+        method: "POST",
+        body,
+        signal,
+        redirect: "error",
+      },
+    );
     if (!response.ok) throw Error();
-    const { detections } = await response.json();
-    if (!signal.aborted) show(source, detections);
+    const data = await response.json();
+    if (signal.aborted) return;
+    if (task.value === "detect") show(source, data.detections);
+    else {
+      last = { source, geometry: data };
+      controls();
+      showGeometry();
+    }
   }
   async function loop(signal) {
     if (signal.aborted) return;
@@ -231,7 +279,10 @@ export function initCamera(onChoose) {
     message("分析照片中…");
     try {
       const blob =
-        file || (await (await fetch("/api/sample", { signal })).blob());
+        file ||
+        (await (
+          await fetch("/api/sample?mode=" + task.value, { signal })
+        ).blob());
       const bitmap = await createImageBitmap(blob);
       try {
         if (!signal.aborted)

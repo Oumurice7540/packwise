@@ -47,6 +47,18 @@
           <div class="hint">拖曳旋轉　·　滾輪縮放　·　數字代表放置順序</div>
         </div>
         <div id="video" hidden>
+          <div id="workbench">
+            <select id="task" aria-label="攝影機功能" disabled>
+              <option value="detect">AI 商品辨識</option>
+              <option value="top">① 頂面量長寬</option>
+              <option value="side">② 側面量高度</option>
+              <option value="ar">AR 裝箱引導</option>
+            </select>
+            <a id="print" href="/markers" target="_blank" rel="noopener" hidden
+              >列印定位標記 ↗</a
+            >
+            <small id="instructions"></small>
+          </div>
           <div id="monitor">
             <video autoplay muted playsinline hidden></video>
             <canvas id="frame" hidden></canvas>
@@ -70,6 +82,12 @@
           </div>
           <p id="status" role="status"></p>
           <div id="matches"></div>
+          <div id="toolsPanel" hidden>
+            <div id="measurements"></div>
+            <button id="saveMeasure" class="primary" disabled>記錄量測</button>
+            <button id="newMeasured">新增商品</button
+            ><button id="discard">清除量測</button>
+          </div>
           <details>
             <summary id="service">AI 辨識</summary>
             <p id="classes"></p>
@@ -91,6 +109,9 @@
           <label>商品規格<select id="presets"></select></label>
         </div>
         <label>商品名稱<input required maxlength="30" name="product" /></label>
+        <button type="button" id="applySize" hidden>
+          套用最近量測（進位至整公分）
+        </button>
         <div class="grid" id="numbers"></div>
         <label
           >擺放方向<select name="rotation">
