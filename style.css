@@ -664,3 +664,101 @@ main {
 #stage:has(#virtual:not([hidden])) #glArea {
   height: clamp(330px, 41vh, 480px);
 }
+#audit[data-problem] {
+  color: #954309;
+}
+#fix[hidden] {
+  display: none;
+}
+#fix {
+  background: #fff6e6;
+  color: #773810;
+  border-left: 3px solid #dc831f;
+  padding: 10px 12px;
+  border-radius: 6px;
+}
+#moveHint {
+  flex: 1 1 220px;
+  font-size: 14px;
+  font-weight: 600;
+}
+#trials {
+  margin: 18px;
+  padding: 16px 18px;
+  background: #f6fcfb;
+  border: 1px solid #c6e4df;
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #27455c;
+}
+#trials summary {
+  font-size: 16px;
+  font-weight: 650;
+  color: #0d6259;
+}
+#trials summary span {
+  color: #426661;
+  font-weight: 400;
+  font-size: 13px;
+  margin-left: 6px;
+}
+.trialGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+.trialGrid label {
+  min-width: 0;
+  margin: 0;
+}
+.trialGrid :is(input,select) {
+  width: 100%;
+  min-width: 0;
+  margin-top: 4px;
+  font-size: 14px;
+}
+#recordTrial {
+  background: #087567;
+  color: white;
+  border-color: transparent;
+}
+#recordTrial:hover {
+  background: #08574e;
+}
+#trialMessage {
+  color: #8a4514;
+}
+#comparison {
+  border-top: 1px solid #c6e4df;
+  padding: 12px 0 4px;
+  font-weight: 600;
+}
+#trialHistory {
+  max-height: 240px;
+  overflow: auto;
+}
+#trialHistory .scanrow {
+  padding: 8px 0;
+  border-top: 1px solid #dcecea;
+  margin-top: 8px;
+}
+#trialHistory span {
+  flex: 1 1 170px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1100px) {
+  .trialGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 480px) {
+  #trials {
+    margin: 12px;
+    padding: 12px;
+  }
+  .trialGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

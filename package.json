@@ -4,6 +4,8 @@
   "description": "",
   "scripts": {
     "test": "node --test",
+    "test:workflow": "node tests/workflow.mjs",
+    "evaluate": "node scripts/evaluate.mjs",
     "dev": "vite",
     "build": "vite build && node standalone.js",
     "test:camera": "node tests/camera.mjs",

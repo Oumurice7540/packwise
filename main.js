@@ -1,4 +1,6 @@
 import { initWorkstation } from "./workstation";
+import { initTrials } from "./trials.js";
+import { samples } from "./samples.js";
 import { station } from "./station";
 import "./style.css";
 import { initCamera } from "./camera";
@@ -38,22 +40,6 @@ const icons = () =>
     },
   });
 const $ = (id) => document.getElementById(id);
-const samples = [
-  ["精裝書籍", [25, 18, 4], 800, 0, false, true, 1],
-  ["玻璃香水", [10, 6, 15], 500, 2, true, false, 2],
-  ["無線耳機", [15, 10, 8], 250, 1, false, true, 6],
-  ["純棉上衣", [25, 20, 5], 300, 0, false, true, 1],
-  ["陶瓷馬克杯", [12, 10, 12], 400, 2, true, false, 2],
-].map(([name, size, weight, pad, fragile, stack, rotation]) => ({
-  name,
-  size,
-  weight,
-  pad,
-  fragile,
-  stack,
-  rotation,
-  qty: 1,
-}));
 let rows =
     JSON.parse(localStorage.getItem("pack-v1") || "null") || samples.slice(),
   result,
@@ -108,7 +94,7 @@ function update() {
   stop();
   step = 0;
   localStorage.setItem("pack-v1", JSON.stringify(rows));
-  result = plan(rows, +$("box").value, work.locks);
+  result = plan(rows, +$("box").value, work.locks, work.fallback);
   if (work.locks.length && result && work.locks.length < result.placed.length)
     step = work.locks.length + 1;
   work.render();
@@ -152,7 +138,7 @@ function update() {
         .map(([k, v]) => "<div>" + k + "<b>" + v + "</b></div>")
         .join("")
     : rows.length
-      ? "找不到可行擺法，請改用更大的紙箱或分批裝箱。"
+      ? "目前未找到配置。請檢查包妥尺寸、方向與支撐條件，或改用其他箱型。"
       : "尚無商品";
   guide();
 }
@@ -212,7 +198,7 @@ $("reset").onclick = () => {
   }
 };
 const modal = document.querySelector("dialog"),
-  form = document.querySelector("form"),
+  form = modal.querySelector("form"),
   f = form.elements;
 $("numbers").innerHTML = [
   "長 cm",
@@ -374,6 +360,7 @@ $("home").onclick = () => {
   zoom = 1;
   render();
 };
+initTrials(() => rows);
 initWorkstation(() => [result, step]);
 initCamera(
   (group, done) => open(-1, group, done),
