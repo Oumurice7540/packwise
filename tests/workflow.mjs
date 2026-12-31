@@ -64,6 +64,21 @@ try {
   await page.locator("#trialHistory button").first().click();
   await submit("C", "通過", "70");
   assert.match(await page.innerText("#comparison"), /減量 20.0%/);
+  // Remove the active locks, change the catalog, then try to reuse a pair.
+  await page.click("#restart");
+  await page.click("#manageCartons");
+  const sample = { title: "測試庫存", length: 36, width: 25, height: 21,
+    grams: 1, price: 0, stock: 1 };
+  for (const [name, value] of Object.entries(sample))
+    await page.fill('#cartonForm [name="' + name + '"]', String(value));
+  await page.click("#cartonSave");
+  await page.click("#cartonClose");
+  await submit("B", "防護未過", "80");
+  assert.match(await page.innerText("#trialMessage"), /可用箱型/);
+  await page.click("#manageCartons");
+  await page.locator("#cartonList button").last().click();
+  await page.click("#cartonClose");
+  await field("reason").selectOption("防護不足");
   await submit("B", "防護未過", "80");
   assert.match(await page.innerText("#comparison"), /靜態圖 0\/1，逐件引導 1\/1/);
   await page.reload();
@@ -75,7 +90,8 @@ try {
   const csv = await readFile(await download.path(), "utf8");
   assert.equal(csv.split("\r\n").length, 4);
   assert.ok(csv.includes('"test-01","A"'));
-  assert.doesNotMatch(csv, /上衣|書籍|香水/);
+  assert.match(csv, /防護不足/);
+  assert.doesNotMatch(csv, /上衣|書籍|香水|測試庫存/);
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await page.locator("#trialForm").evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
   assert.deepEqual(errors, []);
