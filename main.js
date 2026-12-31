@@ -20,7 +20,9 @@ import {
   Play,
   Pause,
 } from "lucide";
-import { plan, volume, boxes } from "./packing";
+import { volume } from "./packing";
+import { initCartons } from "./cartons.js";
+import { initOperator } from "./operator.js";
 import { draw, colors } from "./view";
 const icons = () =>
   createIcons({
@@ -51,10 +53,7 @@ let angle = 0.59,
   zoom = 1;
 const fmt = (v) => v.join(" × ");
 const escapeName = (n) => n.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
-const sizes = ["S", "M", "L", "XL"];
-boxes.forEach((b, i) =>
-  $("box").add(new Option(sizes[i] + "　" + fmt(b) + " cm", i)),
-);
+const cartons = initCartons(update);
 const scene = $("scene");
 const render = () => draw(scene, result, step, angle, tilt, zoom);
 function stop() {
@@ -65,7 +64,9 @@ const work = station(
   () => rows,
   () => result,
   update,
+  cartons,
 );
+const operator = initOperator(() => result, () => work.locks.length, stop);
 const inventory = new Map(
   JSON.parse(localStorage.getItem("pack-skus") || "[]"),
 );
@@ -94,10 +95,11 @@ function update() {
   stop();
   step = 0;
   localStorage.setItem("pack-v1", JSON.stringify(rows));
-  result = plan(rows, +$("box").value, work.locks, work.fallback);
+  result = cartons.solve(rows, +$("box").value, work.locks, work.fallback);
   if (work.locks.length && result && work.locks.length < result.placed.length)
     step = work.locks.length + 1;
   work.render();
+  operator.render();
   $("count").textContent = rows.reduce((n, r) => n + r.qty, 0) + " 件";
   $("clear").hidden = !rows.length;
   $("list").innerHTML =
@@ -121,7 +123,7 @@ function update() {
       .join(" ") + " 封箱前請確認空隙與承重。";
   $("stats").innerHTML = result
     ? [
-        ["建議紙箱", sizes[result.index] + " · " + fmt(result.box) + " cm"],
+        [$("box").value === "-1" ? "建議紙箱" : "使用紙箱", escapeName(result.carton.name) + " · " + fmt(result.box) + " cm"],
         [
           "空間利用率（含包材）",
           ((100 * result.used) / volume(result.box)).toFixed(1) + "%",
@@ -137,7 +139,9 @@ function update() {
       ]
         .map(([k, v]) => "<div>" + k + "<b>" + v + "</b></div>")
         .join("")
-    : rows.length
+    : rows.length && $("box").options.length === 1
+      ? "沒有可用箱型。請更新庫存或啟用預設紙箱。"
+      : rows.length
       ? "目前未找到配置。請檢查包妥尺寸、方向與支撐條件，或改用其他箱型。"
       : "尚無商品";
   guide();
@@ -360,7 +364,7 @@ $("home").onclick = () => {
   zoom = 1;
   render();
 };
-initTrials(() => rows);
+initTrials(() => rows, cartons.snapshot);
 initWorkstation(() => [result, step]);
 initCamera(
   (group, done) => open(-1, group, done),

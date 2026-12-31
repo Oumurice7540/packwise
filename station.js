@@ -1,25 +1,28 @@
 import { estimate, locate } from "./fulfillment.js";
-import { plan, orientations } from "./packing.js";
+import { cartonKey, effectiveRates } from "./cartons.js";
+import { orientations } from "./packing.js";
 import { adjustment, diagnose } from "./adjustment.js";
 const $ = (id) => document.getElementById(id);
 const axes = ["px", "py", "pz"];
 const format = (a) => a.join(" × ");
-export function station(getRows, getPlan, refresh) {
+export function station(getRows, getPlan, refresh, cartons) {
+  const plan = cartons.solve;
   let fallback = [],
     revision = 0,
     locks = [],
     box = -1,
     observation = null;
   const saved = JSON.parse(localStorage.getItem("pack-session") || "null");
+  const restored = saved ? cartons.restore(saved) : -1;
   if (
-    saved &&
+    restored >= 0 && saved &&
     saved.order === JSON.stringify(getRows()) &&
     Array.isArray(saved.locks) && saved.locks.length > 0 &&
-    plan(getRows(), saved.box, saved.locks, saved.fallback)
+    plan(getRows(), restored, saved.locks, saved.fallback)
   ) {
     locks = saved.locks;
     fallback = saved.fallback || [];
-    box = saved.box;
+    box = restored;
     $("box").value = box;
   }
   const values = JSON.parse(
@@ -45,13 +48,34 @@ export function station(getRows, getPlan, refresh) {
     input.oninput = quote;
     return input;
   });
+  const extraLabel = document.createElement("label");
+  const extra = document.createElement("input");
+  extra.type = "number";
+  extra.min = 0;
+  extra.step = "any";
+  extra.required = true;
+  extra.value = localStorage.getItem("pack-extra-grams") || "0";
+  extraLabel.append("另加包材重 g", extra);
+  $("rates").append(extraLabel);
+  extra.oninput = quote;
   function quote() {
     if (!getPlan()) return;
-    if (rates.some((r) => !r.checkValidity()))
+    const c = getPlan().carton;
+    const own = !c.builtin;
+    $("cartonQuote").hidden = extraLabel.hidden = extra.disabled = !own;
+    for (const i of [0, 2]) {
+      rates[i].disabled = rates[i].parentElement.hidden = own;
+    }
+    $("cartonQuote").textContent = own
+      ? c.name + " · 空箱 " + c.grams + " g · 單價 NT$ " + c.price.toFixed(2) +
+        "。另加包材只填緩衝、膠帶等重量，不含紙箱。"
+      : "";
+    if (!extra.checkValidity() || rates.some((r) => !r.checkValidity()))
       return ($("quote").textContent = "請確認費率與材積除數。");
     const v = rates.map((r) => +r.value);
-    localStorage.setItem("pack-rates", JSON.stringify(v));
-    const { billed, material, shipping } = estimate(getPlan(), v);
+    if (v.every(Number.isFinite) && rates.every((r) => r.value)) localStorage.setItem("pack-rates", JSON.stringify(v));
+    if (own) localStorage.setItem("pack-extra-grams", extra.value);
+    const { billed, material, shipping } = estimate(getPlan(), effectiveRates(c, v, +extra.value));
     $("quote").textContent =
       "計費 " +
       billed +
@@ -71,7 +95,7 @@ export function station(getRows, getPlan, refresh) {
       $("box").value = index;
       localStorage.setItem(
         "pack-session",
-        JSON.stringify({ order: JSON.stringify(getRows()), box, locks, fallback }),
+        JSON.stringify({ order: JSON.stringify(getRows()), box, cartonKey: cartonKey(getPlan().carton), locks, fallback }),
       );
     } else localStorage.removeItem("pack-session");
     refresh();
@@ -116,7 +140,7 @@ export function station(getRows, getPlan, refresh) {
     const cancelled = () => version !== revision;
     $("audit").dataset.problem = "true";
     warn("未變更進度。" + diagnose(item, result, locks.length));
-    const alternative = await adjustment(getRows(), result, locks, item, cancelled);
+    const alternative = await adjustment(getRows(), result, locks, item, cancelled, plan);
     if (cancelled()) return;
     const { p, s, label } = alternative || {
       ...current(),
@@ -128,6 +152,7 @@ export function station(getRows, getPlan, refresh) {
       hideSuggestion();
       axes.forEach((id, i) => ($(id).value = p[i]));
       $("pose").value = s.join(",");
+      $("pending").dispatchEvent(new Event("placementpreview"));
       warn("已帶入建議。請先移動實物，核對位置及方向後再確認。");
       $("lock").focus();
     };
@@ -138,7 +163,8 @@ export function station(getRows, getPlan, refresh) {
     $("observed").disabled = true;
     const result = getPlan();
     $("station").hidden = !result;
-    $("box").disabled = !!locks.length;
+    $("manageCartons").disabled = $("box").disabled = !!locks.length;
+    $("manageCartons").title = locks.length ? "重設進度後可編輯箱型" : "";
     $("undo").disabled = $("restart").disabled = !locks.length;
     if (!result) return;
     quote();
@@ -201,6 +227,7 @@ export function station(getRows, getPlan, refresh) {
     $("py").value = observation[1];
     if (observation.length === 3) $("pz").value = observation[2];
     $("pose").value = current().s.join(",");
+    $("pending").dispatchEvent(new Event("placementpreview"));
     warn(
       observation.length === 3
         ? "已帶入頂面標記估計座標，請複核底高與方向。"

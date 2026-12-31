@@ -45,10 +45,10 @@ export function compareTrials(records) {
 }
 
 export function trialCSV(records) {
-  const header = "配對碼,組別,熟練程度,狀態,紙箱g,緩衝材g,膠帶g,另計重包廢料g,合計g,耗時秒,重包次數,沿用首箱,錯漏件數";
+  const header = "配對碼,組別,熟練程度,狀態,紙箱g,緩衝材g,膠帶g,另計重包廢料g,合計g,耗時秒,重包次數,沿用首箱,錯漏件數,試包異常";
   const rows = records.map((r) =>
     [r.pair, r.group, r.skill, r.status, r.carton, r.padding, r.tape,
-     r.scrap, r.grams, r.seconds, r.repack, r.kept, r.errors]
+     r.scrap, r.grams, r.seconds, r.repack, r.kept, r.errors, r.reason || ""]
       .map((v) => {
         const s = String(v);
         const safe = typeof v === "string" && /^[\s=+@-]/.test(s) ? "'" + s : s;
@@ -58,7 +58,8 @@ export function trialCSV(records) {
   return "\uFEFF" + [header, ...rows].join("\r\n");
 }
 
-export function initTrials(getRows) {
+export function initTrials(getRows, getLibrary = () => "") {
+  const trialKey = () => getRows().length ? JSON.stringify([orderKey(getRows()), getLibrary()]) : "";
   const key = "pack-trials-v1";
   const $ = (id) => document.getElementById(id);
   const form = $("trialForm"), fields = form.elements;
@@ -135,7 +136,7 @@ export function initTrials(getRows) {
     if (started === null) {
       if (!getRows().length) return tell("請先建立商品清單。");
       if (fields.seconds.value && !confirm("重新計時會取代目前秒數，繼續嗎？")) return;
-      timedOrder = orderKey(getRows());
+      timedOrder = trialKey();
       started = performance.now();
       fields.seconds.readOnly = true;
       $("recordTrial").disabled = true;
@@ -158,10 +159,10 @@ export function initTrials(getRows) {
   form.onsubmit = (e) => {
     e.preventDefault();
     if (started !== null) return;
-    const order = orderKey(getRows());
+    const order = trialKey();
     if (!order) return tell("請先建立商品清單。");
     if (timedOrder && timedOrder !== order)
-      return tell("計時後商品規格已變更，請還原清單或重新計時。");
+      return tell("計時後商品或箱型庫已變更，請還原清單或重新計時。");
     const r = { ...Object.fromEntries(new FormData(form)), order };
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,23}$/.test(r.pair))
       return tell("請使用 1 至 24 位英數配對碼，可含底線與連字號。");
@@ -179,7 +180,7 @@ export function initTrials(getRows) {
     if (same.some((v) => v.group === r.group))
       return tell("該配對已有相同組別。請使用新碼，或先刪除錯誤紀錄。");
     if (same.some((v) => v.order !== order || v.skill !== r.skill))
-      return tell("相同配對碼必須使用相同商品規格與熟練程度。");
+      return tell("相同配對碼必須使用相同商品規格、可用箱型及熟練程度。");
     if (!save([...records, r], "已儲存 " + r.pair + " 的 " + r.group + " 組。")) return;
     form.reset();
     timedOrder = null;

@@ -144,7 +144,7 @@ function search(remaining, box, fixed) {
 
 // Keep a previously verified route as a fallback. Never trust persisted entries:
 // a full replay checks every size, count, support, orientation and box boundary.
-export function plan(rows, choice = -1, locks = [], fallback = []) {
+export function plan(rows, choice = -1, locks = [], fallback = [], sizes = boxes) {
   const items = rows.flatMap((r, id) =>
     Array.from({ length: r.qty }, () => ({
       ...r,
@@ -155,7 +155,8 @@ export function plan(rows, choice = -1, locks = [], fallback = []) {
   if (!items.length || !Array.isArray(locks) || locks.length > items.length)
     return null;
   const used = items.reduce((v, a) => v + a.v, 0);
-  for (const [index, box] of boxes.entries()) {
+  for (const [index, box] of sizes.entries()) {
+    if (!box) continue;
     if ((choice >= 0 && choice !== index) || used > volume(box)) continue;
     const remaining = items.slice(),
       fixed = [];
@@ -171,7 +172,7 @@ export function plan(rows, choice = -1, locks = [], fallback = []) {
     const placed = search(remaining, box, fixed);
     if (placed) return { placed, index, box, used };
     if (remaining.length && Array.isArray(fallback) && fallback.length === remaining.length) {
-      const replay = plan(rows, index, [...locks, ...fallback]);
+      const replay = plan(rows, index, [...locks, ...fallback], [], sizes);
       if (replay) {
         for (const a of replay.placed.slice(fixed.length)) delete a.locked;
         return replay;

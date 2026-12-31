@@ -762,3 +762,120 @@ main {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* Merchant carton library */
+#simple, #manageCartons, #cartonSave {
+  background: #086960;
+  border-color: #086960;
+  color: white;
+  font-weight: 650;
+}
+#simple:hover, #manageCartons:hover, #cartonSave:hover { background: #074c48; }
+#reset { margin-left: 5px; }
+#manageCartons { width: 100%; margin: 10px 0 5px; }
+#cartonInfo, #cartonDialog small {
+  display: block;
+  color: #47617a;
+  line-height: 1.6;
+  white-space: normal;
+}
+#cartonDialog {
+  width: min(720px, 94vw);
+  overflow: auto;
+  max-height: 92dvh;
+  color: #123650;
+  padding: 24px;
+}
+#cartonDialog h2 { margin: 0; }
+#cartonClose { margin-left: auto; }
+#cartonDialog p { color: #486377; }
+#cartonList { max-height: 220px; overflow: auto; padding: 10px 0; }
+.cartonRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid #d9e4ec;
+  padding: 10px 0;
+}
+.cartonRow div { flex: 1; overflow-wrap: anywhere; }
+#cartonForm {
+  display: block;
+  background: #f0f7f7;
+  padding: 16px;
+  border-radius: 12px;
+  margin: 10px 0;
+}
+.cartonFields { display: grid; gap: 12px; grid-template-columns: repeat(4,minmax(0,1fr)); }
+.cartonFields label { margin: 0; font-size: 14px; min-width: 0; }
+.cartonFields label:first-child { grid-column: 1/-1; }
+.cartonFields input { width: 100%; margin-top: 4px; }
+#cartonSave { margin-left: auto; }
+#cartonDialog #cartonMessage { color: #824516; overflow-wrap: anywhere; }
+#cartonQuote { color: #095e55; margin-top: 10px; }
+#cartonCancel[hidden], #rates label[hidden], #pickView[hidden],
+#pickCard[hidden], #pickPosition[hidden] { display: none; }
+#stats b { overflow-wrap: anywhere; }
+/* Operator mode shares all confirmation controls and validation with the station. */
+.operator main { display: block; margin: 30px auto; max-width: 1300px; }
+.operator .left, .operator #desk, .operator .tabs, .operator #guide,
+.operator #stats, .operator #trials, .operator #reset, .operator #target,
+.operator #station details:last-child, .operator #observed { display: none; }
+.operator .right {
+  display: grid;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
+  align-items: start;
+  border: 0;
+  background: transparent;
+  gap: 20px;
+  overflow: visible;
+}
+.operator header { background: #103450; color: #b4e2e5; }
+.operator header strong { color: white; }
+.operator header strong svg { background: #0d8277; }
+.operator #simple { color: #103450; background: #f3fffe; }
+.operator #station, #pickView {
+  background: white;
+  border: 1px solid #d4e4ef;
+  padding: clamp(15px,2vw,30px);
+  margin: 0;
+  border-radius: 18px;
+  box-shadow: 0 6px 24px #25405a09;
+}
+#pickBox { font-size: 20px; font-weight: 700; color: #103450; overflow-wrap: anywhere; }
+#pickMap svg { width: 100%; max-height: 51vh; display: block; margin: 10px auto; }
+.pickLegend { display: flex; justify-content: center; flex-wrap: wrap; gap: 15px; color: #42627a; font-size: 14px; }
+.pickLegend span::before {
+  display: inline-block; content: ""; width: 12px; height: 12px;
+  background: #0c8377; border-radius: 3px; margin-right: 6px;
+}
+.pickLegend span + span::before { background: #d3e1ed; border: 1px solid #7796ab; }
+#pickStep { color: #04786d; font-size: 18px; font-weight: 700; }
+#pickName { display: block; font-size: clamp(26px,3vw,40px); line-height: 1.3; margin: 6px 0; overflow-wrap: anywhere; }
+#pickCare { line-height: 1.8; font-size: 16px; color: #835516; margin-bottom: 17px; overflow-wrap: anywhere; }
+#pickPosition { font-size: 19px; font-weight: 700; color: #075e56; margin-top: 18px; }
+.operator #lock { width: 100%; min-height: 53px; background: #087b70; font-size: 19px; }
+.operator #lock:hover { background: #09635b; }
+.operator #station p, .operator #moveHint { font-size: 16px; }
+.operator #station .coords { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); font-size: 15px; }
+.operator .coords label:last-child { grid-column: 1/-1; }
+.operator #station input, .operator #pose { font-size: 17px; min-height: 45px; }
+.operator #station .scanrow button { min-height: 42px; }
+@media(max-width:900px) {
+  .operator main { margin: 12px auto; }
+  .operator .right { grid-template-columns: minmax(0,1fr); gap: 10px; }
+  #pickMap svg { max-height: 27vh; margin: 4px 0; }
+  #pickBox { font-size: 16px; text-align: center; }
+}
+@media(max-width:600px) {
+  header { height: auto; min-height: 68px; flex-wrap: wrap; padding: 10px 3%; gap: 5px; }
+  header strong { font-size: 17px; margin-right: 2px; }
+  header strong svg { width: 30px; height: 30px; }
+  header button, #reset { padding: 8px; font-size: 13px; }
+  #reset svg { display: none; }
+  .cartonFields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #cartonDialog { padding: 14px; }
+  .cartonRow { flex-wrap: wrap; }
+  .cartonRow div { flex: 1 1 100%; }
+  #pickPosition { font-size: 16px; }
+  .operator #station { padding: 14px; }
+  .operator .pickLegend { gap: 8px; font-size: 12px; }
+}

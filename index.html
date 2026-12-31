@@ -9,7 +9,7 @@
     <header>
       <strong><i data-lucide="package-open"></i>Packwise</strong
       ><span>智慧裝箱助手</span
-      ><button id="reset"><i data-lucide="rotate-ccw"></i>載入範例</button>
+      ><button id="simple" aria-pressed="false">簡易作業員模式</button><button id="reset"><i data-lucide="rotate-ccw"></i>載入範例</button>
     </header>
     <main>
       <section class="left">
@@ -34,6 +34,8 @@
         <select id="box">
           <option value="-1">從小到大尋找可行箱型</option>
         </select>
+        <button id="manageCartons" type="button">管理自訂箱型</button>
+        <small id="cartonInfo"></small>
         <div class="tips">
           <h3><i data-lucide="shield-check"></i>包裝提醒</h3>
           <div id="tips"></div>
@@ -44,7 +46,7 @@
           <button id="model" class="active">
             <i data-lucide="box"></i>3D 裝箱</button
           ><button id="cam"><i data-lucide="video"></i>即時攝影機</button>
-          <span id="engine">WebGL 2　·　V5.6</span>
+          <span id="engine">WebGL 2　·　V5.7</span>
         </div>
         <div id="desk">
           <div id="stage">
@@ -219,7 +221,17 @@
         </div>
         <div id="stats"></div>
         <div id="guide"></div>
+        <div id="pickView" hidden>
+          <div id="pickBox"></div>
+          <div id="pickMap"></div>
+          <div class="pickLegend"><span>目前商品</span><span>已放商品</span> 左上角為原點</div>
+        </div>
         <div id="station" hidden>
+          <div id="pickCard" hidden>
+            <div id="pickStep"></div>
+            <h2 id="pickName"></h2>
+            <div id="pickCare"></div>
+          </div>
           <div class="scanrow">
             <strong id="progress"></strong><button id="undo">撤銷上一件</button
             ><button id="restart">重設進度</button>
@@ -227,6 +239,7 @@
           <progress id="meter"></progress>
           <div id="pending">
             <p id="target"></p>
+            <div id="pickPosition" hidden></div>
             <div class="coords">
               <label>X 起點<input id="px" type="number" min="0" /></label
               ><label>Y 起點<input id="py" type="number" min="0" /></label
@@ -255,6 +268,7 @@
           <details>
             <summary>包材與運費試算 · NT$</summary>
             <small>範例費率可調整，材積採箱內徑估計。每公斤進位計價。</small>
+            <div id="cartonQuote" hidden></div>
             <div id="rates" class="coords"></div>
             <p id="quote"></p>
           </details>
@@ -287,6 +301,11 @@
               <label>沿用首個紙箱<select name="kept" required>
                 <option value="">請選擇</option><option>是</option><option>否</option><option>未完成</option>
               </select></label>
+              <label>試包異常（選填）<select name="reason">
+                <option value="">未記錄</option><option>空間不足</option>
+                <option>防護不足</option><option>重包換箱</option><option>定位失效</option>
+                <option>商品錯漏</option><option>其他</option>
+              </select></label>
               <label>錯漏件數<input required name="errors" type="number" min="0" step="1" /></label>
             </div>
             <div class="scanrow">
@@ -297,7 +316,7 @@
           </form>
           <p id="trialMessage" role="status"></p>
           <div id="comparison"></div>
-          <small>同碼須有相同商品規格與熟練程度。耗材與工時只比較 A、C 均通過的配對。原箱完成率以所有 B、C 配對為分母，包含未完成與防護未過。匯出保留全部紀錄。</small>
+          <small>同碼須有相同商品規格、可用箱型及熟練程度。耗材與工時只比較 A、C 均通過的配對。原箱完成率以所有 B、C 配對為分母，包含未完成與防護未過。匯出保留全部紀錄。</small>
           <div id="trialHistory"></div>
         </details>
       </section>
@@ -348,6 +367,32 @@
           ><button class="primary">儲存</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="cartonDialog" aria-labelledby="cartonHeading">
+      <div class="scanrow">
+        <h2 id="cartonHeading">自訂箱型</h2>
+        <button id="cartonClose" type="button">完成</button>
+      </div>
+      <p>內徑各邊填 1 至 200 整公分。僅使用庫存大於零的自訂紙箱，庫存由人員更新，封箱不會自動扣庫。</p>
+      <label><input id="includeDefaults" type="checkbox" /> 同時使用預設 S、M、L、XL 箱</label>
+      <div id="cartonList"></div>
+      <form id="cartonForm">
+        <div class="cartonFields">
+          <label>箱型名稱<input name="title" maxlength="24" required placeholder="例如 宅配 60" /></label>
+          <label>長（cm）<input name="length" type="number" min="1" max="200" required /></label>
+          <label>寬（cm）<input name="width" type="number" min="1" max="200" required /></label>
+          <label>高（cm）<input name="height" type="number" min="1" max="200" required /></label>
+          <label>空箱（g）<input name="grams" type="number" min="1" max="1000000" required /></label>
+          <label>單價（NT$）<input name="price" type="number" min="0" max="1000000" step="0.01" required /></label>
+          <label>庫存（個）<input name="stock" type="number" min="0" max="999999" required /></label>
+        </div>
+        <p id="cartonMessage" role="status"></p>
+        <div class="scanrow">
+          <button id="cartonCancel" type="button" hidden>取消編輯</button>
+          <button id="cartonSave">新增箱型</button>
+        </div>
+      </form>
+      <small>箱型保存在本機。自動選箱會先試容積較小的箱子，相同容積優先試自訂箱。</small>
     </dialog>
     <script type="module" src="/main.js"></script>
   </body>

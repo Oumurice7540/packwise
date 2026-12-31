@@ -5,6 +5,8 @@
   "scripts": {
     "test": "node --test",
     "test:workflow": "node tests/workflow.mjs",
+    "test:operator": "node tests/operator.mjs",
+    "evaluate:offsets": "node scripts/offsets.mjs",
     "evaluate": "node scripts/evaluate.mjs",
     "dev": "vite",
     "build": "vite build && node standalone.js",

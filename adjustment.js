@@ -16,7 +16,7 @@ export function diagnose(item, result, count) {
 
 // Search in Manhattan-distance order. Keep the entered height and orientation.
 // Yield between batches so a stale suggestion can be cancelled while editing.
-export async function adjustment(rows, result, locks, item, cancelled) {
+export async function adjustment(rows, result, locks, item, cancelled, solve = plan) {
   if (!item.p.every(Number.isSafeInteger)) return null;
   const fixed = result.placed.slice(0, locks.length);
   let start = performance.now();
@@ -31,7 +31,7 @@ export async function adjustment(rows, result, locks, item, cancelled) {
         if (cancelled()) return null;
         const p = [item.p[0] + dx, item.p[1] + offset, item.p[2]];
         if (placementIssue({ ...item, p }, result.box, fixed)) continue;
-        if (plan(rows, result.index, [...locks, { id: item.id, p, s: item.s }])) {
+        if (solve(rows, result.index, [...locks, { id: item.id, p, s: item.s }])) {
           const directions = [
             dx ? (dx < 0 ? "左" : "右") + Math.abs(dx) + " cm" : "",
             offset ? (offset < 0 ? "上" : "下") + Math.abs(offset) + " cm" : "",
