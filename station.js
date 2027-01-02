@@ -2,6 +2,7 @@ import { estimate, locate } from "./fulfillment.js";
 import { cartonKey, effectiveRates } from "./cartons.js";
 import { orientations } from "./packing.js";
 import { diagnose, replanThreeState } from "./adjustment.js";
+import { safeReadJSON, isPlainObject } from "./storage.js";
 const $ = (id) => document.getElementById(id);
 const axes = ["px", "py", "pz"];
 const format = (a) => a.join(" × ");
@@ -12,7 +13,7 @@ export function station(getRows, getPlan, refresh, cartons, hooks = {}) {
     locks = [],
     box = -1,
     observation = null;
-  const saved = JSON.parse(localStorage.getItem("pack-session") || "null");
+  const saved = safeReadJSON("pack-session", null, isPlainObject);
   const restored = saved ? cartons.restore(saved) : -1;
   if (
     restored >= 0 && saved &&
@@ -25,8 +26,10 @@ export function station(getRows, getPlan, refresh, cartons, hooks = {}) {
     box = restored;
     $("box").value = box;
   }
-  const values = JSON.parse(
-    localStorage.getItem("pack-rates") || "[15,5,200,6000,40,10]",
+  const values = safeReadJSON(
+    "pack-rates",
+    [15, 5, 200, 6000, 40, 10],
+    (v) => Array.isArray(v) && v.length === 6 && v.every((n) => typeof n === "number" && Number.isFinite(n) && n >= 0),
   );
   const rates = [
     "紙箱",

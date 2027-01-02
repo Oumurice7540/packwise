@@ -95,15 +95,14 @@ export function initWorkstation(getGuide) {
   let size = [40, 30, 24],
     animation,
     dirty = false;
+  const rendererSize = new T.Vector2();
   function draw() {
     dirty = false;
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     if (!w || !h) return;
-    if (
-      renderer.getSize(new T.Vector2()).x !== w ||
-      renderer.getSize(new T.Vector2()).y !== h
-    )
+    renderer.getSize(rendererSize);
+    if (rendererSize.x !== w || rendererSize.y !== h)
       renderer.setSize(w, h, false);
     const strip = Math.floor(h * 0.28);
     function render(cam, x, y, W, H, span, bg) {
@@ -231,5 +230,6 @@ export function initWorkstation(getGuide) {
   for (const id of ["shell", "layer", "spread"])
     $(id).oninput = () => rebuild();
   document.addEventListener("guidechange", () => rebuild(true));
+  rebuild.renderNow = draw;
   return rebuild;
 }

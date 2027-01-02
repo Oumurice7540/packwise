@@ -23,6 +23,7 @@ export function cloudView() {
     controls,
     cloud,
     dirty = false;
+  const rendererSize = new T.Vector2();
   function refresh() {
     if (dirty) return;
     dirty = true;
@@ -31,10 +32,8 @@ export function cloudView() {
       const w = canvas.clientWidth,
         h = canvas.clientHeight;
       if (!w || !h) return;
-      if (
-        renderer.getSize(new T.Vector2()).x !== w ||
-        renderer.getSize(new T.Vector2()).y !== h
-      )
+      renderer.getSize(rendererSize);
+      if (rendererSize.x !== w || rendererSize.y !== h)
         renderer.setSize(w, h, false);
       const ratio = w / h;
       perspective.aspect = ratio;
