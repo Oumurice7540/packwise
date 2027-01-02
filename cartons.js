@@ -1,4 +1,5 @@
 import { boxes, plan, volume } from "./packing.js";
+import { TAIWAN_CARTON_PRESETS } from "./compliance.js";
 
 export const defaults = boxes.map((size, i) => ({
   name: ["S", "M", "L", "XL"][i], size, builtin: true,
@@ -156,6 +157,24 @@ export function initCartons(refresh) {
     commit({ ...library, include }, include ? "已啟用預設箱型。" : "只使用自訂箱型。");
     e.target.checked = library.include;
   };
+  const twBtn = $("loadTaiwanCartons");
+  if (twBtn) {
+    twBtn.onclick = () => {
+      const existingNames = new Set(
+        defaults.concat(library.custom).map(label),
+      );
+      const toAdd = TAIWAN_CARTON_PRESETS.filter(
+        (p) => !existingNames.has(label(p)),
+      );
+      if (!toAdd.length) {
+        return tell("已內建台灣超商與黑貓 60～150 cm 紙箱範本。");
+      }
+      commit(
+        { ...library, custom: library.custom.concat(toAdd) },
+        `已加入 ${toAdd.length} 種台灣超商／黑貓箱型。`,
+      );
+    };
+  }
   form.onsubmit = (e) => {
     e.preventDefault();
     const val = (k) => form.elements.namedItem(k).valueAsNumber;
@@ -172,6 +191,7 @@ export function initCartons(refresh) {
   populate();
   return {
     solve: (...args) => planWith(cartons, ...args),
+    list: () => cartons.slice(),
     snapshot: () => JSON.stringify(cartons.map((c) => [c.name, c.size])),
     restore(saved) {
       // V5.6 only had the four fixed indices. Migrate by identity, not current index.

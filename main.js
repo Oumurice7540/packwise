@@ -6,6 +6,18 @@ import "./style.css";
 import { initCamera } from "./camera";
 import { suggestion } from "./catalog";
 import {
+  evaluateMoenv,
+  compareCarriers,
+  esgReportCSV,
+} from "./compliance.js";
+import { initScale } from "./scale.js";
+import {
+  exportWorkstationJSON,
+  importWorkstationJSON,
+  generateInternalSku,
+  printBarcodeLabel,
+} from "./backup.js";
+import {
   createIcons,
   PackageOpen,
   RotateCcw,
@@ -60,11 +72,109 @@ function stop() {
   clearInterval(timer);
   timer = null;
 }
+let lastPackGrams = 200;
+let lastCarrierSummary = null;
+let lastMoenv = null;
+let cameraApi = null;
+const proofShots = [];
+const esgLog = JSON.parse(localStorage.getItem("pack-esg-log-v1") || "[]");
+
+function renderProofs() {
+  const countEl = $("proofCount");
+  const gallery = $("proofGallery");
+  const expBtn = $("exportProof");
+  if (!gallery) return;
+  if (countEl) countEl.textContent = `${proofShots.length} 張`;
+  if (expBtn) expBtn.disabled = proofShots.length === 0;
+  gallery.replaceChildren(
+    ...proofShots.map((shot, idx) => {
+      const card = document.createElement("div");
+      card.className = "proofCard";
+      const img = document.createElement("img");
+      img.src = shot.dataUrl;
+      img.alt = shot.label;
+      const meta = document.createElement("div");
+      meta.textContent = `#${idx + 1} ${shot.label} (${shot.kb} KB)`;
+      card.append(img, meta);
+      return card;
+    }),
+  );
+}
+
+function captureProof(label) {
+  if (!cameraApi) return;
+  const orderNo = ($("orderNo")?.value || "").trim() || "未填單號";
+  const shot = cameraApi.captureLayerProof(`${orderNo} · ${label}`);
+  proofShots.push(shot);
+  renderProofs();
+}
+
+const scale = initScale((grams, source) => {
+  const input = $("scaleGrams");
+  if (input && source === "usb" && grams != null) input.value = grams;
+  work.quote();
+  renderCompliance();
+});
+
+function renderCompliance() {
+  const panel = $("compliancePanel");
+  if (!panel) return;
+  const goodsGrams = rows.reduce((n, r) => n + r.qty * r.weight, 0);
+  const packGrams =
+    scale.grams != null && scale.grams >= goodsGrams
+      ? Math.round(scale.grams - goodsGrams)
+      : lastPackGrams;
+  lastMoenv = evaluateMoenv(goodsGrams, packGrams);
+  const badge = $("moenvBadge");
+  if (badge) {
+    badge.dataset.status = lastMoenv.status;
+    badge.textContent = `環境部包材重量比：${lastMoenv.statusLabel} ｜ ${lastMoenv.band} ｜ 預估減碳 ${lastMoenv.savedCo2Kg} kg CO₂e`;
+  }
+  const notice = $("moenvNotice");
+  if (notice) notice.textContent = lastMoenv.notice;
+
+  const carrier = compareCarriers(rows, result, cartons.list(), packGrams);
+  lastCarrierSummary = carrier;
+  const grid = $("carrierPanel");
+  if (grid) {
+    const cards = [];
+    if (carrier.softBag) {
+      cards.push(
+        `<div class="carrierCard softbag"><strong>${carrier.softBag.label}</strong><div>${carrier.softBag.reason}</div></div>`,
+      );
+    }
+    carrier.options.forEach((opt, i) => {
+      const isBest = i === 0;
+      const saveTag =
+        isBest && carrier.saving > 0
+          ? `（比最高價省 NT$ ${carrier.saving}）`
+          : "";
+      cards.push(
+        `<div class="carrierCard${isBest ? " best" : ""}"><strong>${isBest ? "★ 最省方案 · " : ""}${escapeName(opt.carrier)} · NT$ ${opt.price}</strong><div>${escapeName(opt.detail)} ${saveTag}</div></div>`,
+      );
+    });
+    if (!cards.length) {
+      cards.push(`<div class="carrierCard">請新增商品以計算台灣超商／黑貓物流方案。</div>`);
+    }
+    grid.innerHTML = cards.join("");
+  }
+}
+
 const work = station(
   () => rows,
   () => result,
   update,
   cartons,
+  {
+    getScaleGrams: () => scale.grams,
+    onQuoteUpdated: ({ packGrams }) => {
+      lastPackGrams = packGrams;
+      renderCompliance();
+    },
+    onItemLocked: ({ step, total, item }) => {
+      captureProof(`第 ${step}/${total} 件 ${item.name}`);
+    },
+  },
 );
 const operator = initOperator(() => result, () => work.locks.length, stop);
 const inventory = new Map(
@@ -136,14 +246,21 @@ function update() {
           "商品總重",
           rows.reduce((n, r) => n + r.qty * r.weight, 0) / 1000 + " kg",
         ],
+        [
+          "重心偏移",
+          result.cg
+            ? `${result.cg.offsetPct}%${result.cg.balanced ? "（穩定）" : "（偏側）"}`
+            : "—",
+        ],
       ]
         .map(([k, v]) => "<div>" + k + "<b>" + v + "</b></div>")
         .join("")
     : rows.length && $("box").options.length === 1
       ? "沒有可用箱型。請更新庫存或啟用預設紙箱。"
       : rows.length
-      ? "目前未找到配置。請檢查包妥尺寸、方向與支撐條件，或改用其他箱型。"
+      ? "單箱無法容納。請查看下方「自動拆箱與台灣物流比價」方案，或改用較大箱型。"
       : "尚無商品";
+  renderCompliance();
   guide();
 }
 function guide() {
@@ -270,6 +387,13 @@ function fill(r) {
   f.product.value = r.name;
   [...r.size, r.weight, r.qty, r.pad].forEach((v, j) => (f["n" + j].value = v));
   f.rotation.value = r.rotation;
+  if (f.loadTier) {
+    f.loadTier.value =
+      r.loadTier || (r.fragile || r.stack === false ? "fragile" : "standard");
+  }
+  if (f.compressible) {
+    f.compressible.value = String(r.compressible || 1);
+  }
   f.fragile.checked = !!r.fragile;
   f.stack.checked = r.stack;
   f.stack.disabled = !!r.fragile;
@@ -278,9 +402,41 @@ f.fragile.onchange = () => {
   f.stack.disabled = f.fragile.checked;
   if (f.fragile.checked) {
     f.stack.checked = false;
+    if (f.loadTier) f.loadTier.value = "fragile";
     if (!+f.n5.value) f.n5.value = 2;
+  } else if (f.loadTier && f.loadTier.value === "fragile") {
+    f.loadTier.value = "standard";
   }
 };
+if (f.loadTier) {
+  f.loadTier.onchange = () => {
+    if (f.loadTier.value === "fragile") {
+      f.fragile.checked = true;
+      f.stack.checked = false;
+      f.stack.disabled = true;
+    } else {
+      f.fragile.checked = false;
+      f.stack.disabled = false;
+      f.stack.checked = true;
+    }
+  };
+}
+if ($("genSku")) {
+  $("genSku").onclick = () => {
+    f.sku.value = generateInternalSku("PW");
+  };
+}
+if ($("printSku")) {
+  $("printSku").onclick = () => {
+    if (!f.sku.value.trim()) f.sku.value = generateInternalSku("PW");
+    const dims = [f.n0.value, f.n1.value, f.n2.value].filter(Boolean).join("×");
+    printBarcodeLabel(
+      f.sku.value.trim(),
+      f.product.value.trim() || "白牌商品",
+      dims ? `${dims} cm · ${f.n3.value || 0} g` : "",
+    );
+  };
+}
 $("add").onclick = () => open(-1);
 $("cancel").onclick = () => modal.close();
 $("delete").onclick = () => {
@@ -306,6 +462,8 @@ form.onsubmit = (e) => {
     qty,
     pad,
     rotation: +f.rotation.value,
+    loadTier: f.loadTier ? f.loadTier.value : f.fragile.checked ? "fragile" : "standard",
+    compressible: f.compressible ? +f.compressible.value : 1,
     stack: f.stack.checked,
     fragile: f.fragile.checked,
   };
@@ -366,7 +524,7 @@ $("home").onclick = () => {
 };
 initTrials(() => rows, cartons.snapshot);
 initWorkstation(() => [result, step]);
-initCamera(
+cameraApi = initCamera(
   (group, done) => open(-1, group, done),
   () => [result, step],
   (objects, pose) => work.observe(objects, step, pose),
@@ -381,4 +539,145 @@ initCamera(
     } else lookup(code);
   },
 );
+
+// Three-lane separation: High-Speed Shipping vs. 3-Sec Onboarding vs. 3D Visual Lab
+function setLane(id, mode, openCam = true) {
+  ["laneShip", "laneOnboard", "laneLab"].forEach((k) =>
+    $(k)?.classList.toggle("active", k === id),
+  );
+  if (openCam) {
+    cameraApi?.tab(true);
+    cameraApi?.setTask(mode);
+  }
+}
+if ($("laneShip")) $("laneShip").onclick = () => setLane("laneShip", "l_bracket", true);
+if ($("laneOnboard")) $("laneOnboard").onclick = () => setLane("laneOnboard", "top", true);
+if ($("laneLab")) $("laneLab").onclick = () => setLane("laneLab", "depth", true);
+
+// USB digital scale & manual weight entry
+if ($("connectScale")) {
+  $("connectScale").onclick = async () => {
+    try {
+      if (scale.connected) {
+        await scale.disconnect();
+        $("connectScale").textContent = "連接 USB 電子秤";
+      } else {
+        await scale.connect();
+        $("connectScale").textContent = "已連線（中斷電子秤）";
+      }
+    } catch (e) {
+      alert(e.message || "無法連接 USB 電子秤，請改用手動輸入實測總重。");
+    }
+  };
+}
+if ($("scaleGrams")) {
+  $("scaleGrams").oninput = (e) => {
+    scale.setManual(e.target.value === "" ? null : e.target.valueAsNumber);
+  };
+}
+
+// ESG compliance log & CSV export
+if ($("logEsg")) {
+  $("logEsg").onclick = () => {
+    if (!lastMoenv || !result) return alert("請先建立可行配置再記錄 ESG。");
+    const entry = {
+      timestamp: new Date().toISOString(),
+      orderNo: ($("orderNo")?.value || "").trim(),
+      cartonName: result.carton?.name || "",
+      goodsGrams: lastMoenv.goodsGrams,
+      packGrams: lastMoenv.packGrams,
+      ratioPct: lastMoenv.ratioPct,
+      limitPct: lastMoenv.limitPct,
+      statusLabel: lastMoenv.statusLabel,
+      savedCo2Kg: lastMoenv.savedCo2Kg,
+      carrier: lastCarrierSummary?.best?.carrier || "",
+      freight: lastCarrierSummary?.best?.price ?? "",
+    };
+    esgLog.push(entry);
+    localStorage.setItem("pack-esg-log-v1", JSON.stringify(esgLog));
+    alert(`已記錄第 ${esgLog.length} 筆 ESG 合規資料。`);
+  };
+}
+if ($("exportEsg")) {
+  $("exportEsg").onclick = () => {
+    const entries = esgLog.length
+      ? esgLog
+      : lastMoenv && result
+        ? [
+            {
+              timestamp: new Date().toISOString(),
+              orderNo: ($("orderNo")?.value || "").trim(),
+              cartonName: result.carton?.name || "",
+              goodsGrams: lastMoenv.goodsGrams,
+              packGrams: lastMoenv.packGrams,
+              ratioPct: lastMoenv.ratioPct,
+              limitPct: lastMoenv.limitPct,
+              statusLabel: lastMoenv.statusLabel,
+              savedCo2Kg: lastMoenv.savedCo2Kg,
+              carrier: lastCarrierSummary?.best?.carrier || "",
+              freight: lastCarrierSummary?.best?.price ?? "",
+            },
+          ]
+        : [];
+    if (!entries.length) return alert("尚無可匯出的 ESG 紀錄。");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(
+      new Blob([esgReportCSV(entries)], { type: "text/csv;charset=utf-8" }),
+    );
+    a.download = "Packwise-MOENV-ESG.csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+}
+
+// Offline workstation backup export / import
+if ($("exportBackup")) {
+  $("exportBackup").onclick = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(
+      new Blob([exportWorkstationJSON()], { type: "application/json" }),
+    );
+    a.download = "Packwise-workstation-backup.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+}
+if ($("importBackup")) {
+  $("importBackup").onclick = () => $("backupFile").click();
+}
+if ($("backupFile")) {
+  $("backupFile").onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const count = importWorkstationJSON(await file.text());
+      alert(`已還原 ${count} 項本機設定，頁面將自動重新整理。`);
+      location.reload();
+    } catch (err) {
+      alert(err.message || "匯入失敗，請確認備份 JSON 格式。");
+    }
+  };
+}
+
+// Layer-by-Layer Proof Snapshot controls
+if ($("snapProof")) $("snapProof").onclick = () => captureProof("手動留證");
+if ($("clearProof")) {
+  $("clearProof").onclick = () => {
+    proofShots.length = 0;
+    renderProofs();
+  };
+}
+if ($("exportProof")) {
+  $("exportProof").onclick = () => {
+    const orderNo = ($("orderNo")?.value || "").trim() || "未填單號";
+    const html = `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>Packwise 分層留證 ${orderNo}</title><style>body{font-family:"Microsoft JhengHei",sans-serif;max-width:960px;margin:20px auto;padding:0 16px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}.card{border:1px solid #cbd5e1;border-radius:10px;overflow:hidden}img{width:100%;display:block}.meta{padding:8px 10px;font-size:13px}</style></head><body><h1>Packwise 封箱前分層防客訴留證</h1><p>物流單號：${escapeName(orderNo)} ｜ 匯出時間：${new Date().toLocaleString("zh-TW")}</p><div class="grid">${proofShots.map((s, i) => `<div class="card"><img src="${s.dataUrl}"/><div class="meta">#${i + 1} ${escapeName(s.label)} (${s.kb} KB)</div></div>`).join("")}</div></body></html>`;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+    a.download = `Packwise-proof-${orderNo}.html`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+}
+renderProofs();
 update();

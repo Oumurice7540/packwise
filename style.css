@@ -598,6 +598,142 @@ main {
   font-size: 12px;
   border-radius: 6px;
 }
+.lanes {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: 12px;
+  flex-wrap: wrap;
+}
+.lane {
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid #cbd9ee;
+  background: #f4f8ff;
+  color: #294978;
+}
+.lane.active {
+  background: #1d4ed8;
+  color: #fff;
+  border-color: #1d4ed8;
+}
+.motionBadge {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e6f7f1;
+  color: #0b6e56;
+  font-weight: 600;
+}
+.motionBadge[data-settled="false"] {
+  background: #fff3cd;
+  color: #8a5300;
+}
+.v6panel {
+  margin: 14px 18px 0;
+  padding: 14px 16px;
+  border: 1px solid #d7e3f4;
+  border-radius: 14px;
+  background: #fbfdff;
+}
+.v6row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.moenvBadge {
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.moenvBadge[data-status="green"] {
+  background: #e6f7ef;
+  color: #0c6b47;
+  border: 1px solid #a7e3c5;
+}
+.moenvBadge[data-status="yellow"] {
+  background: #fff7e0;
+  color: #8f5800;
+  border: 1px solid #f5d27a;
+}
+.moenvBadge[data-status="red"] {
+  background: #fdecec;
+  color: #a61c1c;
+  border: 1px solid #f3b3b3;
+}
+.scaleBox {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+}
+.scaleBox input {
+  width: 92px;
+  margin-left: 6px;
+  display: inline-block;
+}
+.carrierGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+  margin: 10px 0 6px;
+}
+.carrierCard {
+  border: 1px solid #dce6f5;
+  border-radius: 10px;
+  padding: 9px 11px;
+  background: #fff;
+  font-size: 13px;
+}
+.carrierCard.best {
+  border-color: #0e9f6e;
+  background: #f0fdf8;
+}
+.carrierCard.softbag {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+.operatorHint,
+.blockSummary {
+  font-size: 13px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  margin-bottom: 8px;
+  background: #eef6ff;
+  color: #1e4273;
+  font-weight: 600;
+}
+.blockSummary {
+  background: #ecfdf5;
+  color: #065f46;
+}
+.proofGallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.proofCard {
+  border: 1px solid #d9e4f4;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
+  font-size: 12px;
+}
+.proofCard img {
+  width: 100%;
+  display: block;
+}
+.proofCard div {
+  padding: 6px 8px;
+  color: #334155;
+}
+
 #rigStatus,
 #calStatus {
   color: #285695;

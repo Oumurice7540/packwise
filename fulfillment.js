@@ -1,6 +1,11 @@
 import { volume } from "./packing.js";
-export function estimate(plan, [carton, wrap, extra, divisor, base, rate]) {
-  const kg = (extra + plan.placed.reduce((n, r) => n + r.weight, 0)) / 1000;
+export function estimate(plan, [carton, wrap, extra, divisor, base, rate], scaleGrams = null) {
+  const goodsGrams = plan.placed.reduce((n, r) => n + r.weight, 0);
+  const packGrams =
+    scaleGrams != null && Number.isFinite(scaleGrams) && scaleGrams >= goodsGrams
+      ? Math.round(scaleGrams - goodsGrams)
+      : extra;
+  const kg = (packGrams + goodsGrams) / 1000;
   const billed = Math.ceil(Math.max(kg, volume(plan.box) / divisor));
   const material = carton + wrap * plan.placed.filter((x) => x.pad > 0).length;
   return { billed, material, shipping: base + billed * rate };

@@ -76,6 +76,22 @@ export function initOperator(getPlan, getCount, stop) {
     $("pickView").hidden = $("pickCard").hidden = $("pickPosition").hidden = !active;
     if (!active) return;
     const n = getCount(), total = plan.placed.length, a = plan.placed[n];
+    const hasFragile = plan.placed.some((x) => x.fragile || x.loadTier === "fragile");
+    const hintEl = $("operatorHint");
+    if (hintEl) {
+      hintEl.textContent =
+        total <= 3 && !hasFragile
+          ? "【簡單單分級】僅 " + total + " 件非易碎品，熟手看 1 秒箱號與合規綠燈即可直接封箱。"
+          : "【複合單引導】共 " + total + " 件" + (hasFragile ? "（含易碎品）" : "") + "，建議依序對照下方俯視圖或區塊群組放入。";
+    }
+    const blockEl = $("blockSummary");
+    if (blockEl) {
+      const multiBlocks = (plan.blocks || []).filter((b) => b.count >= 2);
+      blockEl.hidden = !multiBlocks.length;
+      blockEl.textContent = multiBlocks.length
+        ? "同款區塊快速擺放：" + multiBlocks.map((b) => b.label).join(" ｜ ")
+        : "";
+    }
     $("pickBox").textContent = plan.carton.name + "　內徑 " + unit(plan.box);
     $("pickStep").textContent = a ? "第 " + (n + 1) + " 件　／　共 " + total + " 件" : "核對完成";
     $("pickName").textContent = a ? a.name : "請檢查防護並封箱";

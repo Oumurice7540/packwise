@@ -8,8 +8,12 @@
   <body>
     <header>
       <strong><i data-lucide="package-open"></i>Packwise</strong
-      ><span>智慧裝箱助手</span
-      ><button id="simple" aria-pressed="false">簡易作業員模式</button><button id="reset"><i data-lucide="rotate-ccw"></i>載入範例</button>
+      ><span>智慧裝箱助手 V6.0</span
+      ><button id="simple" aria-pressed="false">簡易作業員模式</button
+      ><button id="exportBackup" type="button" title="匯出本機離線備份 JSON">匯出備份</button
+      ><button id="importBackup" type="button" title="匯入備份 JSON 還原資料">匯入還原</button
+      ><input id="backupFile" type="file" accept="application/json" hidden
+      ><button id="reset"><i data-lucide="rotate-ccw"></i>載入範例</button>
     </header>
     <main>
       <section class="left">
@@ -46,7 +50,12 @@
           <button id="model" class="active">
             <i data-lucide="box"></i>3D 裝箱</button
           ><button id="cam"><i data-lucide="video"></i>即時攝影機</button>
-          <span id="engine">WebGL 2　·　V5.7</span>
+          <span class="lanes" role="group" aria-label="工作站分流">
+            <button type="button" id="laneShip" class="lane active">高速出貨站</button>
+            <button type="button" id="laneOnboard" class="lane">新品 3 秒建檔</button>
+            <button type="button" id="laneLab" class="lane">3D 視覺化實驗室</button>
+          </span>
+          <span id="engine">WebGL 2　·　V6.0</span>
         </div>
         <div id="desk">
           <div id="stage">
@@ -143,12 +152,13 @@
             </details>
             <div id="workbench">
               <select id="task" aria-label="攝影機功能" disabled>
-                <option value="detect">AI 商品辨識</option>
-                <option value="depth">AI 深度與重建</option>
-                <option value="barcode">條碼與 SKU</option>
-                <option value="top">① 頂面量長寬</option>
-                <option value="side">② 側面量高度</option>
-                <option value="ar">AR 裝箱引導</option>
+                <option value="l_bracket">AR 裝箱引導（L 型靠板・免貼箱）</option>
+                <option value="barcode">條碼與 SKU（高速出貨）</option>
+                <option value="top">① 頂面量長寬（新品建檔）</option>
+                <option value="side">② 側面量高度（新品建檔）</option>
+                <option value="detect">AI 商品辨識（無條碼輔助）</option>
+                <option value="ar">AR 裝箱引導（箱口 4 標記相容）</option>
+                <option value="depth">AI 深度與重建（研發展示）</option>
               </select>
               <a
                 id="print"
@@ -158,6 +168,7 @@
                 hidden
                 >列印定位標記 ↗</a
               >
+              <span id="motionBadge" class="motionBadge">靜止觸發就緒</span>
               <small id="instructions"></small>
             </div>
             <div id="monitor">
@@ -220,9 +231,24 @@
           </div>
         </div>
         <div id="stats"></div>
+        <section id="compliancePanel" class="v6panel" aria-label="台灣環境部合規與物流比價">
+          <div class="v6row">
+            <div id="moenvBadge" class="moenvBadge"></div>
+            <div class="scaleBox">
+              <button type="button" id="connectScale">連接 USB 電子秤</button>
+              <label>實測總重 g<input id="scaleGrams" type="number" min="0" step="1" placeholder="選填反推包材" /></label>
+              <button type="button" id="logEsg">記入 ESG 報表</button>
+              <button type="button" id="exportEsg">匯出 ESG CSV</button>
+            </div>
+          </div>
+          <div id="carrierPanel" class="carrierGrid"></div>
+          <small id="moenvNotice"></small>
+        </section>
         <div id="guide"></div>
         <div id="pickView" hidden>
+          <div id="operatorHint" class="operatorHint"></div>
           <div id="pickBox"></div>
+          <div id="blockSummary" class="blockSummary"></div>
           <div id="pickMap"></div>
           <div class="pickLegend"><span>目前商品</span><span>已放商品</span> 左上角為原點</div>
         </div>
@@ -260,7 +286,18 @@
           <div class="scanrow" id="fix" hidden>
             <span id="moveHint" aria-live="polite"></span>
             <button id="useFix">帶入建議位置</button>
+            <button id="upgradeBox" type="button" hidden>升級建議紙箱</button>
           </div>
+          <details id="proofDetails">
+            <summary>分層拍照防客訴留證（約 100 KB／層）<span id="proofCount">0 張</span></summary>
+            <div class="scanrow">
+              <label>物流單號<input id="orderNo" maxlength="40" placeholder="例如 TW20270102-001" /></label>
+              <button type="button" id="snapProof">手動拍一張留證</button>
+              <button type="button" id="exportProof" disabled>匯出留證報告</button>
+              <button type="button" id="clearProof">清空留證</button>
+            </div>
+            <div id="proofGallery" class="proofGallery"></div>
+          </details>
           <details>
             <summary>已放商品明細</summary>
             <ol id="log"></ol>
@@ -332,7 +369,12 @@
           >SKU／條碼（選填，儲存時記住規格）<input
             name="sku"
             maxlength="64" /></label
-        ><label>商品名稱<input required maxlength="30" name="product" /></label>
+        >
+        <div class="scanrow">
+          <button type="button" id="genSku">自動產生白牌條碼</button>
+          <button type="button" id="printSku">列印條碼貼紙</button>
+        </div>
+        <label>商品名稱<input required maxlength="30" name="product" /></label>
         <button type="button" id="applySize" hidden>
           套用最近量測（進位至整公分）
         </button>
@@ -342,6 +384,20 @@
             <option value="6">可自由旋轉</option>
             <option value="2">保持直立</option>
             <option value="1">固定方向</option>
+          </select></label
+        >
+        <label
+          >承重分級<select name="loadTier">
+            <option value="standard">一般盒裝（避免上方壓過重箱體）</option>
+            <option value="heavy">可承重／重物（優先貼底置中）</option>
+            <option value="fragile">易碎／不可壓（頂層禁疊）</option>
+          </select></label
+        >
+        <label
+          >軟件壓縮係數<select name="compressible">
+            <option value="1">100%（剛性／不可壓縮）</option>
+            <option value="0.85">85%（半軟包／輕微壓縮）</option>
+            <option value="0.7">70%（衣物／軟質可折疊）</option>
           </select></label
         >
         <p>
@@ -375,6 +431,9 @@
       </div>
       <p>內徑各邊填 1 至 200 整公分。僅使用庫存大於零的自訂紙箱，庫存由人員更新，封箱不會自動扣庫。</p>
       <label><input id="includeDefaults" type="checkbox" /> 同時使用預設 S、M、L、XL 箱</label>
+      <div class="scanrow" style="margin:8px 0">
+        <button type="button" id="loadTaiwanCartons">一鍵加入台灣超商／黑貓（60～150 cm）箱型範本</button>
+      </div>
       <div id="cartonList"></div>
       <form id="cartonForm">
         <div class="cartonFields">

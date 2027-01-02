@@ -18,7 +18,7 @@ import zxingcpp
 import cv2
 import numpy as np
 
-Mode = Literal["detect","top","side","ar","barcode","board","depth"]
+Mode = Literal["detect","top","side","ar","l_bracket","barcode","board","depth"]
 
 ROOT = Path(__file__).parent
 LIMIT = 1_500_000
@@ -60,6 +60,13 @@ def markers():
 @app.get("/api/vision")
 def info():
     return {"model": "YOLOX-S", "categories": list(PRODUCTS.values())}
+
+
+@app.get("/api/barcode")
+def barcode_image(code: str = "PW-001"):
+    clean = "".join(ch for ch in code.strip() if 32 <= ord(ch) <= 126)[:64] or "PW-001"
+    img = zxingcpp.write_barcode(zxingcpp.BarcodeFormat.Code128, clean, 480, 140)
+    return Response(cv2.imencode(".png", np.asarray(img))[1].tobytes(), media_type="image/png")
 
 
 @app.get("/api/sample")
@@ -112,7 +119,7 @@ async def detect(request: Request, mode: Mode="detect"):
         if mode != "detect":
             params=json.loads(request.headers.get("x-registration","null"))
             result = await run_in_threadpool(lambda: analyze(read_image(data),mode,params))
-            if mode == "ar" and "transform" in result:
+            if mode in ("ar", "l_bracket") and "transform" in result:
                 if request.headers.get("x-aux"):
                     return result
                 hits = await run_in_threadpool(request.app.state.detector.detect, data)
