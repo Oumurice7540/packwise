@@ -17,6 +17,7 @@ import {
   generateInternalSku,
   printBarcodeLabel,
 } from "./backup.js";
+import { escapeHtml, safeReadJSON, isPositiveRows, isPlainObject } from "./storage.js";
 import {
   createIcons,
   PackageOpen,
@@ -54,8 +55,7 @@ const icons = () =>
     },
   });
 const $ = (id) => document.getElementById(id);
-let rows =
-    JSON.parse(localStorage.getItem("pack-v1") || "null") || samples.slice(),
+let rows = safeReadJSON("pack-v1", null, isPositiveRows) || samples.slice(),
   result,
   step = 0,
   timer,
@@ -64,7 +64,23 @@ let angle = 0.59,
   tilt = 0.64,
   zoom = 1;
 const fmt = (v) => v.join(" × ");
-const escapeName = (n) => n.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+const escapeName = escapeHtml;
+const MAX_PROOF_SHOTS = 30;
+let wsApi = null;
+let complianceRenderedInPass = false;
+let toastTimer = null;
+
+function notify(message, isError = false) {
+  const el = $("toastBanner");
+  if (!el) return;
+  el.textContent = message;
+  el.dataset.error = isError ? "true" : "false";
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.hidden = true;
+  }, 4500);
+}
 const cartons = initCartons(update);
 const scene = $("scene");
 const render = () => draw(scene, result, step, angle, tilt, zoom);
@@ -77,7 +93,7 @@ let lastCarrierSummary = null;
 let lastMoenv = null;
 let cameraApi = null;
 const proofShots = [];
-const esgLog = JSON.parse(localStorage.getItem("pack-esg-log-v1") || "[]");
+const esgLog = safeReadJSON("pack-esg-log-v1", [], Array.isArray);
 
 function renderProofs() {
   const countEl = $("proofCount");
@@ -104,7 +120,9 @@ function renderProofs() {
 function captureProof(label) {
   if (!cameraApi) return;
   const orderNo = ($("orderNo")?.value || "").trim() || "未填單號";
+  wsApi?.renderNow?.();
   const shot = cameraApi.captureLayerProof(`${orderNo} · ${label}`);
+  if (proofShots.length >= MAX_PROOF_SHOTS) proofShots.shift();
   proofShots.push(shot);
   renderProofs();
 }
@@ -140,7 +158,7 @@ function renderCompliance() {
     const cards = [];
     if (carrier.softBag) {
       cards.push(
-        `<div class="carrierCard softbag"><strong>${carrier.softBag.label}</strong><div>${carrier.softBag.reason}</div></div>`,
+        `<div class="carrierCard softbag"><strong>${escapeName(carrier.softBag.label)}</strong><div>${escapeName(carrier.softBag.reason)}</div></div>`,
       );
     }
     carrier.options.forEach((opt, i) => {
@@ -169,6 +187,7 @@ const work = station(
     getScaleGrams: () => scale.grams,
     onQuoteUpdated: ({ packGrams }) => {
       lastPackGrams = packGrams;
+      complianceRenderedInPass = true;
       renderCompliance();
     },
     onItemLocked: ({ step, total, item }) => {
@@ -178,7 +197,13 @@ const work = station(
 );
 const operator = initOperator(() => result, () => work.locks.length, stop);
 const inventory = new Map(
-  JSON.parse(localStorage.getItem("pack-skus") || "[]"),
+  safeReadJSON(
+    "pack-skus",
+    [],
+    (v) =>
+      Array.isArray(v) &&
+      v.every((e) => Array.isArray(e) && e.length === 2 && typeof e[0] === "string" && isPlainObject(e[1])),
+  ),
 );
 function suggestions() {
   $("skus").replaceChildren(
@@ -208,6 +233,7 @@ function update() {
   result = cartons.solve(rows, +$("box").value, work.locks, work.fallback);
   if (work.locks.length && result && work.locks.length < result.placed.length)
     step = work.locks.length + 1;
+  complianceRenderedInPass = false;
   work.render();
   operator.render();
   $("count").textContent = rows.reduce((n, r) => n + r.qty, 0) + " 件";
@@ -260,7 +286,7 @@ function update() {
       : rows.length
       ? "單箱無法容納。請查看下方「自動拆箱與台灣物流比價」方案，或改用較大箱型。"
       : "尚無商品";
-  renderCompliance();
+  if (!complianceRenderedInPass) renderCompliance();
   guide();
 }
 function guide() {
@@ -306,6 +332,8 @@ $("clear").onclick = () => {
   if (confirm("清空本次商品清單？已記住的規格會保留。")) {
     if (!work.guard()) return;
     rows = [];
+    proofShots.length = 0;
+    renderProofs();
     $("box").value = -1;
     update();
   }
@@ -314,6 +342,8 @@ $("reset").onclick = () => {
   if (confirm("用範例取代目前清單？")) {
     if (!work.guard()) return;
     rows = samples.slice();
+    proofShots.length = 0;
+    renderProofs();
     $("box").value = -1;
     update();
   }
@@ -334,7 +364,7 @@ $("numbers").innerHTML = [
       `<label>${v}<input type="number" required min="${i === 5 ? 0 : 1}" max="${[200, 200, 200, 99999, 20, 20][i]}" name="n${i}"></label>`,
   )
   .join("");
-const presets = JSON.parse(localStorage.getItem("pack-presets") || "[]");
+const presets = safeReadJSON("pack-presets", [], Array.isArray);
 let selection;
 function open(i, group = null, done = null) {
   selection = group ? { group, done } : null;
@@ -451,9 +481,9 @@ form.onsubmit = (e) => {
     { length: 6 },
     (_, i) => +f["n" + i].value,
   );
-  if (!f.product.value.trim()) return alert("請輸入商品名稱");
+  if (!f.product.value.trim()) return notify("請輸入商品名稱", true);
   if (rows.reduce((v, r, i) => v + (i === edit ? 0 : r.qty), qty) > 20)
-    return alert("單次最多計算 20 件");
+    return notify("單次最多計算 20 件", true);
   const item = {
     sku: f.sku.value.trim(),
     name: f.product.value.trim(),
@@ -523,7 +553,7 @@ $("home").onclick = () => {
   render();
 };
 initTrials(() => rows, cartons.snapshot);
-initWorkstation(() => [result, step]);
+wsApi = initWorkstation(() => [result, step]);
 cameraApi = initCamera(
   (group, done) => open(-1, group, done),
   () => [result, step],
@@ -566,7 +596,7 @@ if ($("connectScale")) {
         $("connectScale").textContent = "已連線（中斷電子秤）";
       }
     } catch (e) {
-      alert(e.message || "無法連接 USB 電子秤，請改用手動輸入實測總重。");
+      notify(e.message || "無法連接 USB 電子秤，請改用手動輸入實測總重。", true);
     }
   };
 }
@@ -579,7 +609,7 @@ if ($("scaleGrams")) {
 // ESG compliance log & CSV export
 if ($("logEsg")) {
   $("logEsg").onclick = () => {
-    if (!lastMoenv || !result) return alert("請先建立可行配置再記錄 ESG。");
+    if (!lastMoenv || !result) return notify("請先建立可行配置再記錄 ESG。", true);
     const entry = {
       timestamp: new Date().toISOString(),
       orderNo: ($("orderNo")?.value || "").trim(),
@@ -595,7 +625,7 @@ if ($("logEsg")) {
     };
     esgLog.push(entry);
     localStorage.setItem("pack-esg-log-v1", JSON.stringify(esgLog));
-    alert(`已記錄第 ${esgLog.length} 筆 ESG 合規資料。`);
+    notify(`已記錄第 ${esgLog.length} 筆 ESG 合規資料。`);
   };
 }
 if ($("exportEsg")) {
@@ -619,7 +649,7 @@ if ($("exportEsg")) {
             },
           ]
         : [];
-    if (!entries.length) return alert("尚無可匯出的 ESG 紀錄。");
+    if (!entries.length) return notify("尚無可匯出的 ESG 紀錄。", true);
     const a = document.createElement("a");
     a.href = URL.createObjectURL(
       new Blob([esgReportCSV(entries)], { type: "text/csv;charset=utf-8" }),
@@ -652,10 +682,10 @@ if ($("backupFile")) {
     if (!file) return;
     try {
       const count = importWorkstationJSON(await file.text());
-      alert(`已還原 ${count} 項本機設定，頁面將自動重新整理。`);
-      location.reload();
+      notify(`已還原 ${count} 項本機設定，即將重新整理頁面…`);
+      setTimeout(() => location.reload(), 900);
     } catch (err) {
-      alert(err.message || "匯入失敗，請確認備份 JSON 格式。");
+      notify(err.message || "匯入失敗，請確認備份 JSON 格式。", true);
     }
   };
 }
@@ -671,10 +701,12 @@ if ($("clearProof")) {
 if ($("exportProof")) {
   $("exportProof").onclick = () => {
     const orderNo = ($("orderNo")?.value || "").trim() || "未填單號";
-    const html = `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>Packwise 分層留證 ${orderNo}</title><style>body{font-family:"Microsoft JhengHei",sans-serif;max-width:960px;margin:20px auto;padding:0 16px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}.card{border:1px solid #cbd5e1;border-radius:10px;overflow:hidden}img{width:100%;display:block}.meta{padding:8px 10px;font-size:13px}</style></head><body><h1>Packwise 封箱前分層防客訴留證</h1><p>物流單號：${escapeName(orderNo)} ｜ 匯出時間：${new Date().toLocaleString("zh-TW")}</p><div class="grid">${proofShots.map((s, i) => `<div class="card"><img src="${s.dataUrl}"/><div class="meta">#${i + 1} ${escapeName(s.label)} (${s.kb} KB)</div></div>`).join("")}</div></body></html>`;
+    const safeFileOrder = orderNo.replace(/[^\w\u4e00-\u9fff-]/g, "_").slice(0, 40) || "proof";
+    const safeOrder = escapeName(orderNo);
+    const html = `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>Packwise 分層留證 ${safeOrder}</title><style>body{font-family:"Microsoft JhengHei",sans-serif;max-width:960px;margin:20px auto;padding:0 16px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}.card{border:1px solid #cbd5e1;border-radius:10px;overflow:hidden}img{width:100%;display:block}.meta{padding:8px 10px;font-size:13px}</style></head><body><h1>Packwise 封箱前分層防客訴留證</h1><p>物流單號：${safeOrder} ｜ 匯出時間：${escapeName(new Date().toLocaleString("zh-TW"))}</p><div class="grid">${proofShots.map((s, i) => `<div class="card"><img src="${escapeName(s.dataUrl)}"/><div class="meta">#${i + 1} ${escapeName(s.label)} (${s.kb} KB)</div></div>`).join("")}</div></body></html>`;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
-    a.download = `Packwise-proof-${orderNo}.html`;
+    a.download = `Packwise-proof-${safeFileOrder}.html`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };

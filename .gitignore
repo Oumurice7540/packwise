@@ -4,3 +4,7 @@ dist/
 .venv/
 __pycache__/
 *.onnx
+*.tmp
+*.log
+.DS_Store
+Thumbs.db

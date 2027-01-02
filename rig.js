@@ -1,3 +1,5 @@
+import { safeReadJSON, isPlainObject } from "./storage.js";
+
 const $ = (id) => document.getElementById(id);
 const side = () => $("sideVideo");
 export function deviceKey(v) {
@@ -6,14 +8,14 @@ export function deviceKey(v) {
 }
 export function profile(v) {
   const key = deviceKey(v);
-  return key && JSON.parse(localStorage.getItem(key) || "null");
+  return key && safeReadJSON(key, null, isPlainObject);
 }
 export function rig(video, close) {
   const primary = $("primary"),
     secondary = $("secondary"),
     selector = $("rig"),
     status = $("rigStatus");
-  const chosen = JSON.parse(localStorage.getItem("pack-devices") || "{}");
+  const chosen = safeReadJSON("pack-devices", {}, isPlainObject);
   selector.value = chosen.mode || "one";
   secondary.hidden = selector.value !== "two";
   const api = navigator.mediaDevices;

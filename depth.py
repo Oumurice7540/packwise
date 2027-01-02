@@ -20,18 +20,35 @@ _session = None
 def load():
     import onnxruntime as ort
     if not MODEL.is_file():
+        max_bytes = 40_000_000
         with urlopen(URL, timeout=120) as response:
-            data = response.read(30_000_000)
+            buf = bytearray()
+            while True:
+                chunk = response.read(262_144)
+                if not chunk:
+                    break
+                if len(buf) + len(chunk) > max_bytes:
+                    raise ValueError("深度模型大小超出預期。")
+                buf.extend(chunk)
+            data = bytes(buf)
         if hashlib.sha256(data).hexdigest() != SHA:
             raise ValueError("深度模型下載校驗失敗。")
-        with NamedTemporaryFile(dir=MODEL.parent, delete=False) as f:
-            f.write(data)
-        Path(f.name).replace(MODEL)
+        tmp_path = None
+        try:
+            with NamedTemporaryFile(dir=MODEL.parent, suffix=".tmp", delete=False) as f:
+                tmp_path = Path(f.name)
+                f.write(data)
+            tmp_path.replace(MODEL)
+            tmp_path = None
+        finally:
+            if tmp_path is not None and tmp_path.exists():
+                tmp_path.unlink(missing_ok=True)
     elif hashlib.sha256(MODEL.read_bytes()).hexdigest() != SHA:
         raise ValueError("深度模型校驗失敗，請移除 depth.onnx 後重試。")
     options = ort.SessionOptions()
     options.intra_op_num_threads = 2
-    return ort.InferenceSession(str(MODEL), options, providers=["CPUExecutionProvider"])
+    # Pass raw bytes to avoid Windows non-ASCII file-path issues in native ONNX loaders.
+    return ort.InferenceSession(MODEL.read_bytes(), options, providers=["CPUExecutionProvider"])
 
 
 def infer(image):

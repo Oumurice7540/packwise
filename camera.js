@@ -11,13 +11,20 @@ const percent = (score) => Math.round(score * 100) + "%";
 const offline =
   "請在專案目錄執行 python start.py，並從 http://127.0.0.1:8765 開啟 AI 版。";
 
-function capture(source, width, height) {
+const mainCaptureCanvas = document.createElement("canvas");
+const auxCaptureCanvas = document.createElement("canvas");
+const snapCanvas = document.createElement("canvas");
+snapCanvas.width = 640;
+snapCanvas.height = 360;
+
+function capture(source, width, height, target = mainCaptureCanvas) {
   const ratio = Math.min(1, 960 / Math.max(width, height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(width * ratio));
-  canvas.height = Math.max(1, Math.round(height * ratio));
-  canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
-  return canvas;
+  const w = Math.max(1, Math.round(width * ratio));
+  const h = Math.max(1, Math.round(height * ratio));
+  if (target.width !== w) target.width = w;
+  if (target.height !== h) target.height = h;
+  target.getContext("2d").drawImage(source, 0, 0, w, h);
+  return target;
 }
 
 function paint(canvas, source, hits, live) {
@@ -328,7 +335,7 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
     if (!live || !["ar", "l_bracket"].includes(task.value) || !aux.srcObject || aux.readyState < 2)
       return;
     const stream = aux.srcObject;
-    const source = capture(aux, aux.videoWidth, aux.videoHeight);
+    const source = capture(aux, aux.videoWidth, aux.videoHeight, auxCaptureCanvas);
     const body = await new Promise((r) => source.toBlob(r, "image/jpeg", 0.88));
     const response = await fetch("/api/detect?mode=" + task.value, {
       method: "POST",
@@ -538,9 +545,7 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
 
   /** Capture a lightweight ~80-120 KB layer-by-layer proof JPEG from live video/frame or 3D canvas */
   function captureLayerProof(label = "") {
-    const snap = document.createElement("canvas");
-    snap.width = 640;
-    snap.height = 360;
+    const snap = snapCanvas;
     const ctx = snap.getContext("2d");
     ctx.fillStyle = "#0f172a";
     ctx.fillRect(0, 0, 640, 360);

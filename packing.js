@@ -169,9 +169,9 @@ function attempt(items, box, vertical, fixed, align, side = false, cgWeight = 0)
       for (const z of axes[2]) {
         if (z + s[2] > box[2] || z * vertical >= score) break;
         for (const y of ys) {
-          if (y + s[outer] > box[outer] || (!cgWeight && z * vertical + y * 100 >= score)) break;
+          if (y + s[outer] > box[outer] || z * vertical + y * 100 >= score) break;
           for (const x of xs) {
-            if (x + s[inner] > box[inner]) break;
+            if (x + s[inner] > box[inner] || z * vertical + y * 100 + x >= score) break;
             const p = side ? [y, x, z] : [x, y, z];
             const a = { ...item.row, p, s };
             let cost = z * vertical + y * 100 + x + s[2] * 0.01;

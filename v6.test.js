@@ -12,7 +12,8 @@ import {
   TAIWAN_CARTON_PRESETS,
 } from "./compliance.js";
 import { parseScaleReading } from "./scale.js";
-import { exportWorkstationJSON, importWorkstationJSON } from "./backup.js";
+import { exportWorkstationJSON, importWorkstationJSON, buildBarcodeLabelHtml } from "./backup.js";
+import { escapeHtml, safeReadJSON, isPositiveRows } from "./storage.js";
 import { defaults } from "./cartons.js";
 
 test("V6.0 three-tier load rule prevents heavy item from crushing lighter standard box", () => {
@@ -164,7 +165,7 @@ test("V6.0 USB scale parser & offline JSON workstation backup/restore", () => {
   assert.equal(parseScaleReading("invalid"), null);
 
   const mem = new Map([
-    ["pack-v1", '[{"name":"測試"}]'],
+    ["pack-v1", '[{"name":"測試","size":[10,10,10],"weight":100,"qty":1}]'],
     ["pack-skus", '[["PW-1",{"name":"測試"}]]'],
   ]);
   const fakeStorage = {
@@ -175,5 +176,54 @@ test("V6.0 USB scale parser & offline JSON workstation backup/restore", () => {
   mem.clear();
   const restored = importWorkstationJSON(json, fakeStorage);
   assert.equal(restored, 2);
-  assert.equal(mem.get("pack-v1"), '[{"name":"測試"}]');
+  assert.equal(mem.get("pack-v1"), '[{"name":"測試","size":[10,10,10],"weight":100,"qty":1}]');
+});
+
+test("Security audit regressions: XSS escaping, resilient safeReadJSON, atomic backup validation, and CG pruning", () => {
+  const xss = '"><img src=x onerror="alert(1)">\'&';
+  const escaped = escapeHtml(xss);
+  assert.ok(!escaped.includes("<"));
+  assert.ok(!escaped.includes(">"));
+  assert.ok(!escaped.includes('"'));
+  assert.ok(!escaped.includes("'"));
+  assert.ok(escaped.includes("&amp;"));
+
+  const labelHtml = buildBarcodeLabelHtml(xss, xss, xss);
+  assert.ok(!labelHtml.includes("<img src=x"));
+  assert.ok(!labelHtml.includes('onerror="alert'));
+
+  const corruptStorage = {
+    getItem: (k) => (k === "bad-json" ? "{broken" : k === "bad-schema" ? '{"a":1}' : null),
+  };
+  assert.deepEqual(safeReadJSON("bad-json", ["fallback"], isPositiveRows, corruptStorage), ["fallback"]);
+  assert.deepEqual(safeReadJSON("bad-schema", ["fallback"], isPositiveRows, corruptStorage), ["fallback"]);
+
+  const mem = new Map([["pack-v1", '[{"name":"原始","size":[5,5,5],"weight":50,"qty":1}]']]);
+  const atomicStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+  };
+  const badBackup = JSON.stringify({
+    app: "Packwise",
+    data: {
+      "pack-v1": '[{"name":"新商品","size":[5,5,5],"weight":50,"qty":1}]',
+      "pack-rates": "not-an-array",
+    },
+  });
+  assert.throws(() => importWorkstationJSON(badBackup, atomicStorage));
+  assert.match(mem.get("pack-v1"), /原始/);
+
+  const cgPlan = plan(
+    [
+      { name: "重物", size: [12, 12, 8], weight: 2000, qty: 1, pad: 0, rotation: 6, stack: true, fragile: false, loadTier: "heavy" },
+      { name: "輕物", size: [10, 10, 8], weight: 200, qty: 2, pad: 0, rotation: 6, stack: true, fragile: false },
+    ],
+    1,
+    [],
+    [],
+    defaults.map((c) => c.size),
+    { balanceCg: true },
+  );
+  assert.ok(cgPlan);
+  assert.ok(cgPlan.cg.balanced || cgPlan.cg.offsetPct < 100);
 });

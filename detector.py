@@ -37,13 +37,29 @@ def ensure_model():
             raise RuntimeError("模型校驗失敗。請刪除 yolox.onnx 後重試。")
         return
     print("首次啟動，下載 OpenCV Zoo YOLOX-S（36 MB）…", flush=True)
+    max_bytes = 40_000_000
     with urllib.request.urlopen(URL, timeout=90) as response:
-        data = response.read(36_000_000)
+        buf = bytearray()
+        while True:
+            chunk = response.read(262_144)
+            if not chunk:
+                break
+            if len(buf) + len(chunk) > max_bytes:
+                raise RuntimeError("下載的模型大小超出預期。")
+            buf.extend(chunk)
+        data = bytes(buf)
     if hashlib.sha256(data).hexdigest() != CHECKSUM:
         raise RuntimeError("下載的模型未通過校驗，請確認網路後重試。")
-    with NamedTemporaryFile(dir=MODEL.parent, delete=False) as tmp:
-        tmp.write(data)
-    Path(tmp.name).replace(MODEL)
+    tmp_path = None
+    try:
+        with NamedTemporaryFile(dir=MODEL.parent, suffix=".tmp", delete=False) as tmp:
+            tmp_path = Path(tmp.name)
+            tmp.write(data)
+        tmp_path.replace(MODEL)
+        tmp_path = None
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
 
 
 def anchors():
