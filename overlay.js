@@ -67,6 +67,9 @@ export function overlay(canvas, data, plan, step) {
       fill,
     );
   }
+  if (data.fixture_quad) {
+    shape(data.fixture_quad, "#6366f1");
+  }
   rect([0, 0, 1, 1], "#2583ff");
   data.objects.forEach((r) => rect(r, "#ff9920"));
   const index = step || 1;
@@ -81,7 +84,12 @@ export function overlay(canvas, data, plan, step) {
       "#00e5ad",
       true,
     );
+  const lockBadge =
+    data.fixture === "l_bracket"
+      ? `L 型靠板鎖定 (${Math.round((data.rim_edge_score || 0) * 100)}%) ｜ `
+      : "";
   return (
+    lockBadge +
     "第 " +
     index +
     " 件 · " +

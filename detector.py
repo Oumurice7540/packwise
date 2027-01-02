@@ -100,7 +100,7 @@ class Detector:
     def __init__(self):
         ensure_model()
         cv2.setNumThreads(min(os.cpu_count() or 1, 4))
-        self.net = cv2.dnn.readNetFromONNX(str(MODEL))
+        self.net = cv2.dnn.readNetFromONNX(np.frombuffer(MODEL.read_bytes(), dtype=np.uint8))
         self.lock = threading.Lock()
 
     def detect(self, jpeg):

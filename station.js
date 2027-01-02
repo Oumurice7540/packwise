@@ -1,11 +1,11 @@
 import { estimate, locate } from "./fulfillment.js";
 import { cartonKey, effectiveRates } from "./cartons.js";
 import { orientations } from "./packing.js";
-import { adjustment, diagnose } from "./adjustment.js";
+import { diagnose, replanThreeState } from "./adjustment.js";
 const $ = (id) => document.getElementById(id);
 const axes = ["px", "py", "pz"];
 const format = (a) => a.join(" × ");
-export function station(getRows, getPlan, refresh, cartons) {
+export function station(getRows, getPlan, refresh, cartons, hooks = {}) {
   const plan = cartons.solve;
   let fallback = [],
     revision = 0,
@@ -75,17 +75,29 @@ export function station(getRows, getPlan, refresh, cartons) {
     const v = rates.map((r) => +r.value);
     if (v.every(Number.isFinite) && rates.every((r) => r.value)) localStorage.setItem("pack-rates", JSON.stringify(v));
     if (own) localStorage.setItem("pack-extra-grams", extra.value);
-    const { billed, material, shipping } = estimate(getPlan(), effectiveRates(c, v, +extra.value));
+    const scaleVal = hooks.getScaleGrams ? hooks.getScaleGrams() : null;
+    const effRates = effectiveRates(c, v, +extra.value);
+    const { billed, material, shipping } = estimate(getPlan(), effRates, scaleVal);
+    const goodsGrams = getPlan().placed.reduce((n, r) => n + r.weight, 0);
+    const packGrams =
+      scaleVal != null && scaleVal >= goodsGrams
+        ? Math.round(scaleVal - goodsGrams)
+        : effRates[2];
     $("quote").textContent =
       "計費 " +
       billed +
       " kg · 包材 " +
       material.toFixed(2) +
-      " 元 · 運費 " +
+      " 元（" +
+      packGrams +
+      " g" +
+      (scaleVal != null && scaleVal >= goodsGrams ? "，電子秤實測反推" : "") +
+      "）· 運費 " +
       shipping.toFixed(2) +
       " 元 · 合計 " +
       (material + shipping).toFixed(2) +
       " 元";
+    hooks.onQuoteUpdated?.({ packGrams, billed, material, shipping });
   }
   function commit(next, index, route = []) {
     locks = next;
@@ -127,6 +139,11 @@ export function station(getRows, getPlan, refresh, cartons) {
     revision++;
     $("fix").hidden = true;
     $("useFix").onclick = null;
+    const up = $("upgradeBox");
+    if (up) {
+      up.hidden = true;
+      up.onclick = null;
+    }
     $("audit").removeAttribute("data-problem");
   }
   $("pending").addEventListener("input", () => {
@@ -140,14 +157,26 @@ export function station(getRows, getPlan, refresh, cartons) {
     const cancelled = () => version !== revision;
     $("audit").dataset.problem = "true";
     warn("未變更進度。" + diagnose(item, result, locks.length));
-    const alternative = await adjustment(getRows(), result, locks, item, cancelled, plan);
-    if (cancelled()) return;
-    const { p, s, label } = alternative || {
-      ...current(),
-      label: "回到原規劃的位置與方向",
+    const v = rates.map((r) => +r.value);
+    const costOf = (p) => {
+      if (!p) return null;
+      const est = estimate(p, effectiveRates(p.carton, v, +extra.value));
+      return est.material + est.shipping;
     };
-    $("moveHint").textContent = label + "，起點 (" + p.join(", ") + ") cm。";
+    const decision = await replanThreeState(
+      getRows(),
+      result,
+      locks,
+      item,
+      cancelled,
+      { solve: plan, cartons: cartons.list ? cartons.list() : [], costOf },
+    );
+    if (cancelled() || !decision) return;
+    const fallbackTarget = decision.state === "adjust" ? decision : { ...current(), label: decision.label };
+    const { p, s } = fallbackTarget;
+    $("moveHint").textContent = decision.label + (decision.state === "adjust" ? "，起點 (" + p.join(", ") + ") cm。" : "。");
     $("fix").hidden = false;
+    $("useFix").textContent = decision.state === "adjust" ? "帶入建議位置" : "回到原規劃位置";
     $("useFix").onclick = () => {
       hideSuggestion();
       axes.forEach((id, i) => ($(id).value = p[i]));
@@ -156,6 +185,19 @@ export function station(getRows, getPlan, refresh, cartons) {
       warn("已帶入建議。請先移動實物，核對位置及方向後再確認。");
       $("lock").focus();
     };
+    const upBtn = $("upgradeBox");
+    const upgradeInfo = decision.state === "upgrade" ? decision : decision.upgrade;
+    if (upBtn && upgradeInfo) {
+      upBtn.hidden = false;
+      upBtn.textContent = `升級改用「${upgradeInfo.nextCarton.name}」`;
+      upBtn.onclick = () => {
+        hideSuggestion();
+        commit([], upgradeInfo.nextIndex);
+        $("box").value = upgradeInfo.nextIndex;
+        refresh();
+        warn(`已自動升級至「${upgradeInfo.nextCarton.name}」，請依新規劃裝箱。`);
+      };
+    }
   }
   function render() {
     hideSuggestion();
@@ -248,6 +290,7 @@ export function station(getRows, getPlan, refresh, cartons) {
     const updated = plan(getRows(), result.index, next, tail);
     if (!updated) return propose({ ...a, p, s }, result);
     commit(next, result.index, updated.placed.slice(next.length));
+    hooks.onItemLocked?.({ step: next.length, total: updated.placed.length, item: a, p, s });
   };
   $("undo").onclick = () =>
     commit(locks.slice(0, -1), box, getPlan().placed.slice(locks.length - 1));
@@ -265,6 +308,7 @@ export function station(getRows, getPlan, refresh, cartons) {
   }
   return {
     render,
+    quote,
     guard,
     observe,
     get fallback() {

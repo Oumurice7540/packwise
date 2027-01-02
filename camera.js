@@ -52,15 +52,59 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
   let cloud, auxFrame;
   const task = $("task");
   const record = initTools(() => onChoose(null, null));
+  let prevThumb = null;
+  let settledSince = 0;
+  let motionSettled = true;
+  const thumbCanvas = document.createElement("canvas");
+  thumbCanvas.width = 64;
+  thumbCanvas.height = 48;
+  const thumbCtx = thumbCanvas.getContext("2d", { willReadFrequently: true });
+
+  function checkMotionSettled(source) {
+    thumbCtx.drawImage(source, 0, 0, 64, 48);
+    const data = thumbCtx.getImageData(0, 0, 64, 48).data;
+    const gray = new Uint8Array(64 * 48);
+    for (let i = 0, j = 0; i < data.length; i += 4, j++) {
+      gray[j] = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
+    }
+    const now = performance.now();
+    if (!prevThumb) {
+      prevThumb = gray;
+      settledSince = now;
+      motionSettled = true;
+      return true;
+    }
+    let diff = 0;
+    for (let i = 0; i < gray.length; i++) diff += Math.abs(gray[i] - prevThumb[i]);
+    const mad = diff / gray.length;
+    prevThumb = gray;
+    if (mad >= 6.0) {
+      settledSince = now;
+      motionSettled = false;
+    } else if (now - settledSince >= 350) {
+      motionSettled = true;
+    }
+    const badge = $("motionBadge");
+    if (badge) {
+      badge.textContent = motionSettled
+        ? "手部已離開 · 靜止就緒"
+        : "手部移動中 · 靜止 0.35s 後自動判定";
+      badge.dataset.settled = String(motionSettled);
+    }
+    return motionSettled;
+  }
+
   function updateMode() {
     $("instructions").textContent = {
       detect: "",
       depth:
-        "本機 Depth Anything V2 · 首次使用會下載約 27 MB 模型。每幀相對遠近，不能換算公分。",
+        "【研發展示模組】本機 Depth Anything V2 · 首次使用會下載約 27 MB 模型。僅作視覺化展示，不進出貨熱路徑。",
       barcode: "對準單一條碼。待放商品有 SKU 時用於核對，其他情況可帶入商品。",
-      top: "0 號黑框邊長須為 5 cm。與頂面同高、平行，鏡頭垂直。素色背景只放一件，長邊橫放。",
-      side: "沿用 0 號標記，轉向商品正側面，長度仍水平、高度垂直。標記與量測面共平面。",
-      ar: "箱口外側由左上順時針放 1～4 號，黑框內角對齊箱口。藍框為箱口，綠框為目標，橘框為輪廓。按下方箭頭換步。完成校正後疊加立體目標。量高請將 5 cm 的 0 號標記平放於商品頂面中心。",
+      top: "【新品建檔 ①】0 號黑框邊長須為 5 cm。與頂面同高、平行，鏡頭垂直。素色背景只放一件，長邊橫放。",
+      side: "【新品建檔 ②】沿用 0 號標記，轉向商品正側面，長度仍水平、高度垂直。標記與量測面共平面。",
+      l_bracket:
+        "【高速出貨免貼箱】基準標記（ID 10～13）永久印於抬高式 L 型桌面靠板。紙箱推齊靠板即自動鎖定箱口輪廓，手部離開靜止 0.35s 後觸發判定與留證。",
+      ar: "【箱口 4 標記相容模式】箱口外側由左上順時針放 1～4 號，黑框內角對齊箱口。藍框為箱口，綠框為目標，橘框為輪廓。",
     }[task.value];
     $("depthTools").hidden = task.value !== "depth";
     const visible = task.value === "depth" && !$("video").hidden;
@@ -281,12 +325,12 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
       : {};
   }
   async function secondary(signal) {
-    if (!live || task.value !== "ar" || !aux.srcObject || aux.readyState < 2)
+    if (!live || !["ar", "l_bracket"].includes(task.value) || !aux.srcObject || aux.readyState < 2)
       return;
     const stream = aux.srcObject;
     const source = capture(aux, aux.videoWidth, aux.videoHeight);
     const body = await new Promise((r) => source.toBlob(r, "image/jpeg", 0.88));
-    const response = await fetch("/api/detect?mode=ar", {
+    const response = await fetch("/api/detect?mode=" + task.value, {
       method: "POST",
       signal,
       body,
@@ -299,6 +343,14 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
     }
   }
   async function infer(source, signal, simulated = false) {
+    if (live && ["ar", "l_bracket"].includes(task.value)) {
+      const settled = checkMotionSettled(source);
+      if (!settled) {
+        paint(frame, source, [], true);
+        message("手部移動中，離開箱口靜止 0.35 秒後自動進行偏移判定與留證…");
+        return;
+      }
+    }
     const body = await new Promise((resolve) =>
       source.toBlob(resolve, "image/jpeg", 0.86),
     );
@@ -308,7 +360,7 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
       "/api/detect" + (task.value === "detect" ? "" : "?mode=" + task.value),
       {
         method: "POST",
-        headers: task.value === "ar" ? headers(video, simulated) : {},
+        headers: ["ar", "l_bracket"].includes(task.value) ? headers(video, simulated) : {},
         body,
         signal,
         redirect: "error",
@@ -349,7 +401,7 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
       last = {
         source,
         geometry: data,
-        simulated: simulated && task.value === "ar",
+        simulated: simulated && ["ar", "l_bracket"].includes(task.value),
         hits: track(data.visible || []),
       };
       controls();
@@ -483,4 +535,53 @@ export function initCamera(onChoose, getGuide, observe, onCode) {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && !$("video").hidden) close();
   });
+
+  /** Capture a lightweight ~80-120 KB layer-by-layer proof JPEG from live video/frame or 3D canvas */
+  function captureLayerProof(label = "") {
+    const snap = document.createElement("canvas");
+    snap.width = 640;
+    snap.height = 360;
+    const ctx = snap.getContext("2d");
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(0, 0, 640, 360);
+    if (video.srcObject && video.readyState >= 2) {
+      ctx.drawImage(video, 0, 0, 640, 360);
+    } else if (last?.source) {
+      ctx.drawImage(last.source, 0, 0, 640, 360);
+    } else {
+      const gl = $("gl");
+      if (gl && gl.width > 0 && gl.height > 0) {
+        try {
+          ctx.drawImage(gl, 0, 0, 640, 360);
+        } catch {}
+      }
+    }
+    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+    ctx.fillRect(0, 324, 640, 36);
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "bold 14px system-ui, sans-serif";
+    ctx.fillText(
+      `Packwise 留證 · ${new Date().toLocaleString("zh-TW")} · ${label}`,
+      12,
+      347,
+    );
+    const dataUrl = snap.toDataURL("image/jpeg", 0.72);
+    const kb = Math.round((dataUrl.length * 3) / 4 / 1024);
+    return {
+      timestamp: new Date().toISOString(),
+      label,
+      dataUrl,
+      kb,
+      settled: motionSettled,
+    };
+  }
+
+  function setTask(mode) {
+    if (task.value !== mode) {
+      task.value = mode;
+      task.onchange();
+    }
+  }
+
+  return { tab, setTask, captureLayerProof };
 }
